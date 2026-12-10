@@ -8,23 +8,33 @@ Três sinais, do mais confiável pro menos:
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 from statistics import median
 
 from .db import DB
 from .models import Alert, Offer
+from .notify import normalize
 
 
-def _excluded(title: str, words: list[str]) -> bool:
-    t = title.lower()
-    return any(w.lower() in t for w in words)
+def _excluded(title: str, words: list[str], prefixes: list[str] = ()) -> bool:
+    """Palavra INTEIRA, sem acento e sem maiúscula.
+
+    `words` vale em qualquer lugar do título ("usado"); `prefixes` só se o
+    título COMEÇAR com ela ("capa para iphone" sai, "notebook com cabo" fica).
+    Comparar pedaço de palavra dava ruim: "capa" pegava "capacidade".
+    """
+    t = normalize(title)
+    if any(re.search(rf"\b{re.escape(normalize(w))}\b", t) for w in words):
+        return True
+    return any(re.match(rf"(?:kit\s+(?:com\s+)?\d*\s*)?{re.escape(normalize(p))}s?\b", t) for p in prefixes)
 
 
 def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime) -> Alert | None:
     th = float(cfg.get("desconto_minimo", 0.5))
     if o.price < float(cfg.get("preco_minimo", 0)):
         return None
-    if _excluded(o.title, cfg.get("excluir_palavras", [])):
+    if _excluded(o.title, cfg.get("excluir_palavras", []), cfg.get("excluir_se_comecar_com", [])):
         return None
 
     candidates: list[Alert] = []

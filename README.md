@@ -88,8 +88,9 @@ python -m cacador --store pichau --pages 1 --dry-run --debug --db data/teste.db
   tempo. 12 lojas em sequência levavam 20+ min; em paralelo, ~2 min.
 - **Páginas quentes + rotação.** Páginas 1–2 de cada categoria toda rodada; mais
   10 páginas fundas por loja em rodízio, até varrer o catálogo todo.
-- Repo **privado**: roda de 2 em 2h (rodada ~3 min, cobrada como 4). Virando **público**
-  (minutos ilimitados), dá pra rodar de 30 em 30 min: troque o cron no workflow.
+- Repo **público** = minutos de Actions ilimitados, então roda de 30 em 30 min.
+  Atenção: o GitHub pausa agendamentos de repo público depois de 60 dias sem
+  commit. Se os alertas sumirem, faça qualquer commit (ou rode o workflow na mão).
   Atenção: o GitHub pausa agendamentos de repo público depois de 60 dias sem
   commit. Se os alertas sumirem, faça qualquer commit (ou rode o workflow na mão).
 
@@ -113,6 +114,14 @@ Comandos (lidos no começo de cada rodada, então a resposta demora até ~30 min
 O bot só obedece o `chat_id` do `config.yaml`; mensagem de qualquer outra pessoa
 é ignorada. Desejos e histórico ficam no banco salvo no cache do Actions
 (se o cache se perder, refaça os `/desejo`).
+
+## Filtro de acessórios
+
+`excluir_palavras` (qualquer lugar do título) e `excluir_se_comecar_com` (só no
+começo) comparam **palavra inteira, sem acento e sem maiúscula**. Comparar
+pedaço de palavra dava ruim: "capa" pegava "capa**cidade**", "case" pegava
+"Show**case**". No primeiro teste com as 12 lojas, os alertas caíram de 18 pra 6
+e só sobrou produto de verdade. O filtro não vale pra lista de desejos.
 
 ## Avisos
 

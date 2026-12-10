@@ -28,12 +28,22 @@ alerta:
   preco_minimo: 0                # "manda tudo". Se vier lixo demais, suba pra 50 ou 100
   realertar_apos_horas: 24       # não repete o mesmo alerta antes disso (a não ser que o preço caia mais)
   max_alertas_por_execucao: 25
-  excluir_palavras:              # títulos com essas palavras são ignorados
+  # Palavra inteira, sem acento/maiúscula. Valem pra alerta de erro de preço
+  # (a lista de desejos /desejo não é afetada).
+  excluir_palavras:              # títulos com essas palavras EM QUALQUER LUGAR são ignorados
     - usado
     - recondicionado
     - seminovo
     - vitrine
     - open box
+  excluir_se_comecar_com:        # acessório: título que COMEÇA com isso é ignorado
+    - capa                       #   "Capa para iPhone" sai; "SSD capacidade 1TB" fica
+    - capinha
+    - case                       #   "Case para AirPods" sai; "Gabinete Showcase" fica
+    - pelicula
+    - protetor de tela
+    - pulseira
+    - cabo                       #   "Cabo HDMI" sai; "Notebook com cabo incluso" fica
 
 coleta:
   paginas_por_url: 2              # páginas "quentes" (mais buscados), lidas TODA rodada

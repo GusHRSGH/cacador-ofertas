@@ -2,6 +2,7 @@ import json
 from datetime import date, datetime, timedelta
 
 import pytest
+import yaml
 
 from cacador.db import DB
 from cacador.detect import detect
@@ -156,3 +157,26 @@ def test_installment_never_used_as_price():
     html = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(blob)}</script>'
     [o] = offers_from_embedded("magalu", html, "https://x")
     assert o["price"] == 3999.0
+
+
+@pytest.mark.parametrize("title,excluded", [
+    ("Capa para iPhone 16 Laut", True),
+    ("CAPINHA Anti Impacto Galaxy A17", True),
+    ("Pelicula Hydrogel para Galaxy S24", True),        # sem acento
+    ("Película de Vidro 3D iPhone 15", True),           # com acento
+    ("Kit 2 Películas Privacidade iPhone", True),       # "kit N ..." no começo
+    ("Capas Silicone iPhone 17 (3 unidades)", True),    # plural
+    ("Cabo HDMI 2.1 8K 2m", True),
+    ("Case para AirPods Pro", True),
+    ("Pulseira para Smartwatch Samsung Couro", True),
+    ("Notebook Recondicionado Dell Latitude", True),    # excluir_palavras vale em qualquer lugar
+    ("SSD Kingston NV3 1TB, capacidade de leitura 6000MB/s", False),
+    ("Notebook Dell 15 com Cabo de força incluso", False),
+    ("Gabinete Gamer Mid Tower Showcase RGB", False),
+    ("iPhone 16 128GB com capa de brinde", False),       # "capa" no meio: produto de verdade
+    ("Cabeçote de impressão Epson", False),              # começa com "cab", mas não é "cabo"
+])
+def test_exclusion_whole_word_and_prefix(title, excluded):
+    from cacador.detect import _excluded
+    cfg = yaml.safe_load(open("config.yaml", encoding="utf-8"))["alerta"]
+    assert _excluded(title, cfg["excluir_palavras"], cfg["excluir_se_comecar_com"]) is excluded

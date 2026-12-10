@@ -2,9 +2,10 @@ name: cacador-de-ofertas
 
 on:
   schedule:
-    # Repo PRIVADO: de 2 em 2h (~1.440 min/mês, dentro dos 2.000 grátis).
-    # Quando o repo virar PÚBLICO (minutos ilimitados), troque por "7,37 * * * *" (30 em 30 min).
-    - cron: "7 */2 * * *"
+    # Repo PÚBLICO (minutos ilimitados): de 30 em 30 min, nos minutos 7 e 37
+    # (fugindo do pico do GitHub no minuto 0). Se voltar a ser PRIVADO, troque
+    # por "7 */2 * * *" pra caber nos 2.000 min/mês grátis.
+    - cron: "7,37 * * * *"
   workflow_dispatch: {}    # botão "Run workflow" pra rodar na mão
 
 concurrency:
