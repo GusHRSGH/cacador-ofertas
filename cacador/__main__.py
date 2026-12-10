@@ -85,7 +85,11 @@ def collect(store: Store, http: Http, pages: int, debug_dir: Path | None,
                     db.set_meta(f"paginas:{store.name}:{url}", str(tp))
             if not offers:
                 if looks_blocked(resp.status_code, html):
-                    raise Blocked(f"HTTP {resp.status_code} em {purl}")
+                    if not out:
+                        raise Blocked(f"HTTP {resp.status_code} em {purl}")
+                    # já coletou algo: aproveita o que tem e para (sem insistir no site)
+                    print(f"  [aviso] {store.name}: bloqueio em {purl} depois de {len(out)} produtos, parando a loja")
+                    return out
                 print(f"  [aviso] {store.name}: 0 produtos em {purl} (HTTP {resp.status_code}). Página vazia, tudo indisponível, ou parser precisa de ajuste?")
                 break
             print(f"  {store.name}: {len(offers)} produtos em {purl}")

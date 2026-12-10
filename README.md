@@ -88,7 +88,8 @@ python -m cacador --store pichau --pages 1 --dry-run --debug --db data/teste.db
   tempo. 12 lojas em sequência levavam 20+ min; em paralelo, ~2 min.
 - **Páginas quentes + rotação.** Páginas 1–2 de cada categoria toda rodada; mais
   10 páginas fundas por loja em rodízio, até varrer o catálogo todo.
-- Repo **público** = minutos de Actions ilimitados, então roda de 30 em 30 min.
+- Repo **privado**: roda de 2 em 2h (rodada ~3 min, cobrada como 4). Virando **público**
+  (minutos ilimitados), dá pra rodar de 30 em 30 min: troque o cron no workflow.
   Atenção: o GitHub pausa agendamentos de repo público depois de 60 dias sem
   commit. Se os alertas sumirem, faça qualquer commit (ou rode o workflow na mão).
 

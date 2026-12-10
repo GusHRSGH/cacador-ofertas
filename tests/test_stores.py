@@ -129,3 +129,24 @@ def test_vtex_americanas_uses_pix_spot_price():
     assert a17.url.startswith("https://www.americanas.com.br/celular-samsung-galaxy-a17")
     assert "999" not in o                    # indisponível fica de fora
     assert st.total_pages(html) == 50        # 8.172 itens, mas a API para na página 50
+
+
+def test_block_midway_keeps_what_was_collected():
+    from cacador.__main__ import collect
+
+    class BlockOnPage2(FakeHttp):
+        def get(self, url):
+            self.urls.append(url)
+            r = FakeResp(url)
+            if url.endswith("p=2"):
+                r.status_code, r.text = 403, "<title>Just a moment...</title>"
+            return r
+
+    class Store1(FakeStore):
+        def parse(self, html, page_url):
+            return [] if "Just a moment" in html else super().parse(html, page_url)
+
+    http = BlockOnPage2()
+    out = collect(Store1(["a", "b"]), http, pages=2, debug_dir=None)
+    assert [o.sku for o in out] == ["a?p=1"]     # ficou com a página 1
+    assert http.urls == ["a?p=1", "a?p=2"]       # e parou de insistir no site
