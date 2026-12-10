@@ -5,8 +5,10 @@ on:
     # Repo PÚBLICO (minutos ilimitados): de 30 em 30 min, nos minutos 7 e 37
     # (fugindo do pico do GitHub no minuto 0). Se voltar a ser PRIVADO, troque
     # por "7 */2 * * *" pra caber nos 2.000 min/mês grátis.
+    # Com o PLANTÃO ligado (config.yaml), cada rodada dispara a seguinte sozinha
+    # e o cron vira só rede de segurança.
     - cron: "7,37 * * * *"
-  workflow_dispatch: {}    # botão "Run workflow" pra rodar na mão
+  workflow_dispatch: {}    # botão "Run workflow" pra rodar na mão (e o plantão usa pra se encadear)
 
 concurrency:
   group: cacador
@@ -16,12 +18,16 @@ permissions:
   contents: write    # commitar o backup estado/usuario.json
   pages: write       # publicar o painel
   id-token: write    # exigido pelo deploy do Pages
+  actions: write     # o plantão dispara a próxima rodada
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
+      - name: Marcar início
+        run: echo "INICIO=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -41,6 +47,25 @@ jobs:
 
       - name: Caçar ofertas
         run: python -m cacador --painel site
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      - name: Empacotar painel
+        if: success()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      # PLANTÃO: fica escutando o Telegram até fechar ~30 min de rodada, com o
+      # banco de preços à mão (comando respondido em ~1s). Liga/desliga no
+      # config.yaml (plantao.ativo).
+      - name: Plantão no Telegram
+        if: success()
+        run: |
+          read ATIVO CICLO < <(python -c "import yaml; c = yaml.safe_load(open('config.yaml')).get('plantao') or {}; print(int(bool(c.get('ativo'))), int(c.get('ciclo_minutos', 30)))")
+          [ "$ATIVO" = 1 ] || { echo "plantão desligado no config"; exit 0; }
+          python -m cacador.ouvinte --sem-git --db data/cacador.db --plantao-ate $((INICIO + CICLO * 60 - 150))
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -65,11 +90,21 @@ jobs:
           for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done
           echo "::warning::não consegui enviar o backup (tento de novo na próxima rodada)"
 
-      - name: Empacotar painel
-        if: success()
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
+      # Corrente do plantão: dispara a próxima rodada. Pra parar: plantao.ativo
+      # false no config, ou "Cancel workflow" numa rodada no Actions.
+      - name: Próxima rodada
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read ATIVO CICLO < <(python -c "import yaml; c = yaml.safe_load(open('config.yaml')).get('plantao') or {}; print(int(bool(c.get('ativo'))), int(c.get('ciclo_minutos', 30)))")
+          [ "$ATIVO" = 1 ] || exit 0
+          # Nunca menos de 1 ciclo entre rodadas: se a caçada quebrou cedo (e o
+          # plantão nem rodou), espera aqui. Assim um erro não vira loop
+          # martelando as lojas.
+          FALTA=$(( INICIO + CICLO * 60 - 150 - $(date +%s) ))
+          if [ "$FALTA" -gt 0 ]; then echo "esperando ${FALTA}s pra fechar o ciclo"; sleep "$FALTA"; fi
+          gh workflow run cacador.yml --ref main && echo "próxima rodada disparada"
 
   # Publica o painel no GitHub Pages. Precisa ligar UMA vez:
   # Settings > Pages > Source: "GitHub Actions". Enquanto não ligar, este

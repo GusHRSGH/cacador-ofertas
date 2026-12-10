@@ -132,10 +132,10 @@ def _creds():
     return os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
 
 
-def _api(method: str, data: dict) -> dict | None:
+def _api(method: str, data: dict, timeout: float = 25) -> dict | None:
     token, _ = _creds()
     try:
-        r = httpx.post(f"https://api.telegram.org/bot{token}/{method}", json=data, timeout=25)
+        r = httpx.post(f"https://api.telegram.org/bot{token}/{method}", json=data, timeout=timeout)
     except httpx.HTTPError as ex:
         print(f"[telegram] {method} falhou: {ex!r}")
         return None

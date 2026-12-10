@@ -1,5 +1,10 @@
 # Ouvinte no PC: comandos respondidos na hora ⚡
 
+> **Com o plantão ligado (`plantao.ativo: true` no `config.yaml`), você NÃO
+> precisa disso**: o próprio GitHub fica escutando o Telegram. Não rode os dois
+> ao mesmo tempo, porque eles disputam as mensagens. O ouvinte no PC só faz
+> sentido se você desligar o plantão.
+
 Sem o ouvinte, o bot só lê seus comandos quando o GitHub roda (de 30 em 30 min,
 às vezes mais). Com o ouvinte ligado no seu PC, a resposta chega em ~1 segundo.
 

@@ -6,6 +6,14 @@ telegram:
   # o ouvinte do PC lê /preco e /top daqui (o painel do GitHub Pages)
   painel_url: https://gushrsgh.github.io/cacador-ofertas/
 
+# PLANTÃO: cada rodada do GitHub caça, fica escutando o Telegram (resposta em
+# ~1s) e dispara a próxima. Deixa o robô 100% independente (sem PC, sem cron).
+# Se o GitHub reclamar do uso contínuo, troque pra false: volta ao modo
+# "rodada de 3 min a cada 30" pelo cron.
+plantao:
+  ativo: true
+  ciclo_minutos: 30
+
 # Produtos com essas palavras no título ganham destaque 🔥 e vêm primeiro.
 # (comparação sem acento e sem maiúscula)
 prioridade:

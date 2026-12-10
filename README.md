@@ -96,6 +96,18 @@ python -m cacador --store pichau --pages 1 --dry-run --debug --db data/teste.db
 
 ## Como a rodada funciona
 
+**Plantão (100% independente).** Cada rodada caça as ofertas (~3 min), fica
+escutando o Telegram até fechar ~30 min (comando respondido em ~1s, com o banco
+de preços à mão) e dispara a próxima rodada sozinha. Não depende de PC nem do
+cron do GitHub (que vira só rede de segurança). Se a caçada quebrar, a próxima
+rodada ainda espera fechar os 30 min, então um erro nunca vira loop em cima das
+lojas.
+
+⚠️ Isso ocupa uma máquina do GitHub quase o tempo todo, e os termos do GitHub
+Actions não gostam de uso "servidor". Se o GitHub reclamar, mude
+`plantao.ativo` pra `false`: volta a ser rodada de 3 min a cada 30 pelo cron.
+Pra parar a corrente na hora: Actions > a rodada em andamento > *Cancel workflow*.
+
 - **Uma thread por loja.** A pausa de 2–5s entre requisições vale dentro de
   cada site (é o que evita sobrecarregar a loja), mas as lojas rodam ao mesmo
   tempo. 12 lojas em sequência levavam 20+ min; em paralelo, ~2 min.

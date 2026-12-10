@@ -164,12 +164,15 @@ def top_painel(painel: Painel, acfg: dict) -> str:
 
 
 # ---------------------------------------------------------------- loop
-def responder(db: DB, text: str, cfg: dict, painel: Painel) -> str | None:
+def responder(db: DB, text: str, cfg: dict, painel: Painel | None) -> str | None:
+    """painel=None: modo plantão (no GitHub), com o banco de preços de verdade à mão."""
     now = datetime.now(TZ)
     acfg = bot.apply_prefs(db, cfg.get("alerta", {}))
     active = {n for n, sc in (cfg.get("lojas") or {}).items() if sc.get("ativo", True)}
     cmd, _, arg = text.partition(" ")
     cmd = cmd.split("@")[0].lower()
+    if painel is None:
+        return bot.handle(db, text, now, {"active": active, "acfg": acfg})
     if cmd == "/preco":
         return preco_painel(painel, arg.strip()) or None
     if cmd == "/top":
@@ -181,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="cacador.ouvinte")
     ap.add_argument("--uma-vez", action="store_true", help="lê o que tiver e sai (pra testar)")
     ap.add_argument("--sem-git", action="store_true", help="não faz pull/push (teste)")
+    ap.add_argument("--plantao-ate", type=float,
+                    help="modo plantão (GitHub): escuta até esse horário (epoch) e sai; usa --db como banco")
+    ap.add_argument("--db", help="banco a usar (padrão: data/ouvinte.db)")
     args = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # emoji no terminal do Windows
@@ -197,13 +203,25 @@ def main(argv: list[str] | None = None) -> int:
               "TELEGRAM_BOT_TOKEN=123456:ABC...")
         return 1
     chat = os.environ["TELEGRAM_CHAT_ID"]
-    painel = Painel(tg.get("painel_url") or "https://gushrsgh.github.io/cacador-ofertas/")
+    plantao = args.plantao_ate is not None
+    painel = None if plantao else Painel(tg.get("painel_url") or "https://gushrsgh.github.io/cacador-ofertas/")
 
-    db = DB(ROOT / "data" / "ouvinte.db")
+    db = DB(Path(args.db) if args.db else ROOT / "data" / "ouvinte.db")
     bot.ensure_schema(db)
-    log("👂 Ouvinte ligado. Pode mandar comando no Telegram. (Ctrl+C pra parar)")
+    if plantao:
+        mins = max(0, (args.plantao_ate - time.time()) / 60)
+        log(f"🫡 Plantão no GitHub: escutando o Telegram por {mins:.0f} min")
+    else:
+        log("👂 Ouvinte ligado. Pode mandar comando no Telegram. (Ctrl+C pra parar)")
     offset = None
     while True:
+        if plantao:
+            left = args.plantao_ate - time.time()
+            if left < 5:
+                db.close()
+                log("plantão encerrado, até a próxima rodada")
+                return 0
+            args.timeout = int(min(50, left - 3))
         try:
             offset = rodada(db, cfg, painel, chat, offset, args)
         except Exception as ex:   # nada derruba o ouvinte: loga, espera e continua
@@ -219,8 +237,9 @@ def rodada(db: DB, cfg: dict, painel: Painel, chat: str, offset, args):
     if not args.sem_git:
         pull()
     bot.sync_state(db, STATE, datetime.now(TZ))
-    r = _api("getUpdates", {"offset": offset, "timeout": 0 if args.uma_vez else 50,
-                            "allowed_updates": ["message"]})
+    wait = 0 if args.uma_vez else getattr(args, "timeout", 50)
+    r = _api("getUpdates", {"offset": offset, "timeout": wait, "allowed_updates": ["message"]},
+             timeout=wait + 15)   # a conexão tem que esperar MAIS que a pergunta longa
     if r is None:   # sem internet, ou o GitHub perguntou ao mesmo tempo (409): espera e tenta de novo
         if args.uma_vez:
             return "fim"
