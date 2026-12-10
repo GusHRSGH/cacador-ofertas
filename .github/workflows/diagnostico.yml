@@ -1,0 +1,41 @@
+name: diagnostico
+
+# Roda na mão (Actions > diagnostico > Run workflow). Testa cada loja a partir
+# da rede do GitHub, sem mandar Telegram e sem mexer no histórico, e guarda o
+# HTML baixado como artefato pra calibrar parser.
+on:
+  workflow_dispatch:
+    inputs:
+      lojas:
+        description: "lojas separadas por espaço"
+        default: "kabum amazon mercadolivre pichau terabyte magalu casasbahia"
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - run: pytest -q
+
+      - name: Testar lojas
+        env:
+          LOJAS: ${{ inputs.lojas }}
+        run: |
+          for s in $LOJAS; do
+            python -m cacador --store "$s" --pages 1 --dry-run --debug --db data/diag.db \
+              | grep -E '^==|produtos|aviso|BLOQUEADA|ERRO|debug' || true
+          done
+          python scripts/resumo_debug.py debug
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debug-html
+          path: debug/
+          retention-days: 7
