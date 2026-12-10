@@ -129,6 +129,40 @@ lojas:
       - https://www.casasbahia.com.br/c/telefones-e-celulares
       - https://www.casasbahia.com.br/c/informatica
       - https://www.casasbahia.com.br/c/tv-e-video
+  waz:
+    # VTEX. Informática e hardware, catálogo grande (rotação varre aos poucos)
+    ativo: true
+    urls:
+      - https://www.waz.com.br/api/io/_v/api/intelligent-search/product_search/category-1/notebooks?sort=orders:desc
+      - https://www.waz.com.br/api/io/_v/api/intelligent-search/product_search/category-1/computadores?sort=orders:desc
+      - https://www.waz.com.br/api/io/_v/api/intelligent-search/product_search/category-1/celulares-e-tablets?sort=orders:desc
+      - https://www.waz.com.br/api/io/_v/api/intelligent-search/product_search/category-1/games?sort=orders:desc
+      - https://www.waz.com.br/api/io/_v/api/intelligent-search/product_search/category-1/monitor?sort=orders:desc
+      - https://www.waz.com.br/api/io/_v/api/intelligent-search/product_search/category-1/hardware?sort=orders:desc
+  fujioka:
+    # VTEX. Pix com ~7% de desconto (spotPrice)
+    ativo: true
+    urls:
+      - https://www.fujioka.com.br/api/io/_v/api/intelligent-search/product_search/category-1/informatica?sort=orders:desc
+      - https://www.fujioka.com.br/api/io/_v/api/intelligent-search/product_search/category-1/tv-e-video?sort=orders:desc
+      - https://www.fujioka.com.br/api/io/_v/api/intelligent-search/product_search/category-1/telefonia?sort=orders:desc
+  samsclub:
+    # VTEX. Preço de SÓCIO: precisa ser membro do Sam's Club pra comprar
+    ativo: true
+    urls:
+      - https://www.samsclub.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletronicos-e-informatica?sort=orders:desc
+  motorola:
+    # VTEX. Loja oficial da Motorola
+    ativo: true
+    urls:
+      - https://www.motorola.com.br/api/io/_v/api/intelligent-search/product_search/category-1/smartphones?sort=orders:desc
+  lojasmm:
+    # VTEX
+    ativo: true
+    urls:
+      - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/eletronicos?sort=orders:desc
+      - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/celulares-e-smartphones?sort=orders:desc
+      - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/informatica?sort=orders:desc
   americanas:
     # VTEX (API de vitrine). Submarino e Shoptime hoje redirecionam pra cá
     ativo: true

@@ -16,6 +16,7 @@ STORE_NAMES = {
     "americanas": "Americanas", "carrefour": "Carrefour", "fastshop": "Fast Shop",
     "colombo": "Colombo", "zoom": "Zoom", "havan": "Havan", "kalunga": "Kalunga",
     "efacil": "eFácil", "chipart": "ChipArt", "dell": "Dell", "samsung": "Samsung",
+    "waz": "WAZ", "fujioka": "Fujioka", "samsclub": "Sam's Club", "motorola": "Motorola", "lojasmm": "Lojas MM",
 }
 
 # Abertura da mensagem por nível de confiança. {loja} vira o nome da loja.

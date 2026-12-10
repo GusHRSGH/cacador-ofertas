@@ -232,8 +232,14 @@ class Vtex(Store):
     fallback = False
     page_size = 50
     max_pages = 50   # a API não passa da página 50 (2.500 itens)
+    # Esconde esgotado já na API. Na WAZ, 1.893 de 1.961 notebooks estavam
+    # esgotados: sem isso a rotação gasta páginas lendo só produto indisponível.
+    # NÃO ligar na Americanas: lá o filtro corta produto disponível também.
+    hide_unavailable = False
 
     def page_url(self, url, page):
+        if self.hide_unavailable:
+            return add_query(url, page=page, count=self.page_size, hideUnavailableItems="true")
         return add_query(url, page=page, count=self.page_size)
 
     @staticmethod
@@ -298,6 +304,32 @@ class Carrefour(Vtex):
 
 class FastShop(Vtex):
     name, base = "fastshop", "https://site.fastshop.com.br"
+
+
+# Calibradas em 10/12/2026: spotPrice e Price da API conferidos na página do produto.
+class Waz(Vtex):
+    name, base = "waz", "https://www.waz.com.br"          # informática/hardware, Pix ~15% off
+    hide_unavailable = True
+
+
+class Fujioka(Vtex):
+    name, base = "fujioka", "https://www.fujioka.com.br"  # Pix ~7% off
+    hide_unavailable = True
+
+
+class SamsClub(Vtex):
+    name, base = "samsclub", "https://www.samsclub.com.br"  # preço de sócio (precisa ser membro pra comprar)
+    hide_unavailable = True
+
+
+class Motorola(Vtex):
+    name, base = "motorola", "https://www.motorola.com.br"  # loja oficial
+    hide_unavailable = True
+
+
+class LojasMM(Vtex):
+    name, base = "lojasmm", "https://www.lojasmm.com"
+    hide_unavailable = True
 
 
 class Colombo(Store):
@@ -650,7 +682,8 @@ class CasasBahia(Store):
 
 REGISTRY = {cls.name: cls for cls in (Amazon, MercadoLivre, KaBuM, Pichau, Terabyte, Magalu, CasasBahia,
                                        Americanas, Carrefour, FastShop, Colombo, Zoom,
-                                       Havan, Kalunga, Efacil, ChipArt, Dell, Samsung)}
+                                       Havan, Kalunga, Efacil, ChipArt, Dell, Samsung,
+                                       Waz, Fujioka, SamsClub, Motorola, LojasMM)}
 
 
 def build_stores(cfg: dict, only: list[str] | None = None) -> list[Store]:

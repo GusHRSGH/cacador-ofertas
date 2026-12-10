@@ -66,8 +66,15 @@ Testado a partir de servidor e confirmado no GitHub Actions (workflow `diagnosti
 | ChipArt | ✅ | JSON do Next.js | `precoVenda` (Pix) |
 | Dell | ⚠️ instável | JSON por card | `dellPrice` (o Actions às vezes leva 403; quando bloqueia, a loja é pulada na rodada) |
 | Samsung | ✅ | JSON-LD | preço da página |
+| WAZ | ✅ novo | API de vitrine VTEX (só disponíveis) | `spotPrice` (Pix, ~15% off) |
+| Fujioka | ✅ novo | API de vitrine VTEX (só disponíveis) | `spotPrice` (Pix, ~7% off) |
+| Sam's Club | ✅ novo | API de vitrine VTEX (só disponíveis) | preço de **sócio** (precisa ser membro) |
+| Motorola | ✅ novo | API de vitrine VTEX (só disponíveis) | `spotPrice` (Pix) |
+| Lojas MM | ✅ novo | API de vitrine VTEX (só disponíveis) | `spotPrice` (Pix) |
 | Amazon, Mercado Livre, Pichau, Terabyte, Magalu, Casas Bahia | ⛔ bloqueadas | — | — |
 | Lenovo, Pato Loco | ⛔ sem dado no HTML (100% JavaScript) | — | — |
+| Le Biscuit, Gazin, Ponto, Extra, Mercadão | ⛔ bloqueiam servidor (403) | — | — |
+| Brastemp, Consul, Philco, Polishop, Atacadão | ➖ VTEX, mas sem eletrônico relevante | — | — |
 | Submarino, Shoptime | ➡️ viraram Americanas | — | — |
 
 \* A listagem da eFácil vem de um índice de busca que pode atrasar alguns
