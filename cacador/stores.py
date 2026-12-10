@@ -204,7 +204,8 @@ class KaBuM(Store):
             out.append(dict(store=self.name, sku=str(code), title=title.strip(), price=price,
                             list_price=old if old and old > price else None,
                             url=self.url_from(it) or page_url,
-                            image=it.get("thumbnail") if isinstance(it.get("thumbnail"), str) else None))
+                            image=it.get("thumbnail") if isinstance(it.get("thumbnail"), str) else None,
+                            seller=it.get("sellerName") or None))
         return out
 
     def url_from(self, d):
@@ -214,6 +215,89 @@ class KaBuM(Store):
         if code:
             return f"{self.base}/produto/{code}"
         return None
+
+
+class Vtex(Store):
+    """Lojas na plataforma VTEX, lidas pela API de vitrine (Intelligent Search).
+
+    É a mesma API que o próprio site usa pra montar a listagem, documentada pela
+    VTEX (developers.vtex.com, "Intelligent Search API"). JSON limpo: nada de CSS.
+
+    URL no config: https://LOJA/api/io/_v/api/intelligent-search/product_search/
+    category-1/<categoria>?sort=orders:desc   (mais vendidos primeiro)
+
+    Preço: `spotPrice` é o preço à vista/Pix já com desconto (conferido na
+    Americanas: Galaxy A17 spotPrice 1245 = site R$ 1.245). Sem ele, `Price`.
+    """
+    fallback = False
+    page_size = 50
+    max_pages = 50   # a API não passa da página 50 (2.500 itens)
+
+    def page_url(self, url, page):
+        return add_query(url, page=page, count=self.page_size)
+
+    @staticmethod
+    def _json(html):
+        import json
+        try:
+            d = json.loads(html)
+        except ValueError:
+            return None
+        return d if isinstance(d, dict) else None
+
+    def total_pages(self, html):
+        d = self._json(html) or {}
+        try:
+            n = int(d.get("recordsFiltered") or 0)
+        except (TypeError, ValueError):
+            return None
+        return min(self.max_pages, -(-n // self.page_size)) if n else None
+
+    def parse_specific(self, html, page_url):
+        d = self._json(html)
+        if not d:
+            return []
+        out = []
+        for p in d.get("products") or []:
+            items = p.get("items") or []
+            if not items:
+                continue
+            it = items[0]
+            sellers = it.get("sellers") or []
+            s = next((x for x in sellers if x.get("sellerDefault")), sellers[0] if sellers else None)
+            co = (s or {}).get("commertialOffer") or {}
+            avail = co.get("IsAvailable")          # às vezes ausente, às vezes null
+            if avail is None:
+                avail = (co.get("AvailableQuantity") or 0) > 0
+            if not avail:
+                continue
+            price = parse_brl(co.get("spotPrice")) or parse_brl(co.get("Price"))
+            title = p.get("productName")
+            if not price or not isinstance(title, str):
+                continue
+            old = max(parse_brl(co.get("ListPrice")) or 0, parse_brl(co.get("PriceWithoutDiscount")) or 0)
+            link = p.get("link") or (f"/{p['linkText']}/p" if p.get("linkText") else None)
+            imgs = it.get("images") or []
+            out.append(dict(store=self.name, sku=str(p.get("productId") or it.get("itemId")),
+                            title=title.strip(), price=price,
+                            list_price=old if old > price else None,
+                            url=urljoin(self.base + "/", link) if link else page_url,
+                            gtin=it.get("ean") or None,
+                            image=imgs[0].get("imageUrl") if imgs else None,
+                            seller=(s or {}).get("sellerName")))
+        return out
+
+
+class Americanas(Vtex):
+    name, base = "americanas", "https://www.americanas.com.br"   # Submarino e Shoptime viraram Americanas
+
+
+class Carrefour(Vtex):
+    name, base = "carrefour", "https://www.carrefour.com.br"
+
+
+class FastShop(Vtex):
+    name, base = "fastshop", "https://site.fastshop.com.br"
 
 
 class Pichau(Store):
@@ -286,7 +370,8 @@ class CasasBahia(Store):
     name, base = "casasbahia", "https://www.casasbahia.com.br"
 
 
-REGISTRY = {cls.name: cls for cls in (Amazon, MercadoLivre, KaBuM, Pichau, Terabyte, Magalu, CasasBahia)}
+REGISTRY = {cls.name: cls for cls in (Amazon, MercadoLivre, KaBuM, Pichau, Terabyte, Magalu, CasasBahia,
+                                       Americanas, Carrefour, FastShop)}
 
 
 def build_stores(cfg: dict, only: list[str] | None = None) -> list[Store]:

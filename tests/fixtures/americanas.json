@@ -1,0 +1,149 @@
+{
+ "products": [
+  {
+   "productId": "8251239",
+   "productName": "Samsung Galaxy A17 128GB 4GB RAM Preto Tela 6.7\" Super AMOLED Câmera 50MP IA NFC IP54",
+   "link": "/celular-samsung-galaxy-a17-com-ia--128gb--4gb-ram--camera-de-50mp--tela-de-6-7---nfc--ip54--preto/p",
+   "linkText": "celular-samsung-galaxy-a17-com-ia--128gb--4gb-ram--camera-de-50mp--tela-de-6-7---nfc--ip54--preto",
+   "items": [
+    {
+     "itemId": "8728436",
+     "ean": "7892509144766",
+     "images": [
+      {
+       "imageId": "36712538",
+       "cacheId": "36712538",
+       "imageTag": "",
+       "imageLabel": "SAMSUNGGALAXYA17128GBPRETO",
+       "imageText": "SAMSUNGGALAXYA17128GBPRETO",
+       "imageUrl": "https://americanas.vtexassets.com/arquivos/ids/36712538/SAMSUNGGALAXYA17128GBPRETO.jpg?v=638947778715130000"
+      }
+     ],
+     "sellers": [
+      {
+       "sellerName": "AMERICANAS SA",
+       "sellerDefault": true,
+       "commertialOffer": {
+        "Price": 1199,
+        "ListPrice": 1199,
+        "PriceWithoutDiscount": 1199,
+        "spotPrice": 1079.1,
+        "IsAvailable": null,
+        "AvailableQuantity": 10000
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "productId": "8156696",
+   "productName": "Smartphone Samsung Galaxy A07 128GB 4GB RAM Preto",
+   "link": "/celular-samsung-galaxy-a07-128gb--4gb--camera-50mp--tela-6-7---protecao-ip54--preto/p",
+   "linkText": "celular-samsung-galaxy-a07-128gb--4gb--camera-50mp--tela-6-7---protecao-ip54--preto",
+   "items": [
+    {
+     "itemId": "8633093",
+     "ean": "7892509144797",
+     "images": [
+      {
+       "imageId": "36864822",
+       "cacheId": "36864822",
+       "imageTag": "",
+       "imageLabel": "",
+       "imageText": "",
+       "imageUrl": "https://americanas.vtexassets.com/arquivos/ids/36864822/Novo-Projeto--3-.jpg?v=638962350112800000"
+      }
+     ],
+     "sellers": [
+      {
+       "sellerName": "AMERICANAS SA",
+       "sellerDefault": true,
+       "commertialOffer": {
+        "Price": 899,
+        "ListPrice": 899,
+        "PriceWithoutDiscount": 899,
+        "spotPrice": 809.1,
+        "IsAvailable": null,
+        "AvailableQuantity": 10000
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "productId": "8254077",
+   "productName": "Samsung Galaxy A17 256GB 8GB RAM Cinza Tela 6.7\" Super AMOLED IA Câmera 50MP NFC Android 15",
+   "link": "/celular-samsung-galaxy-a17-com-ia--256gb--8gb-ram--camera-de-50mp--tela-de-6-7---nfc--ip54--cinza/p",
+   "linkText": "celular-samsung-galaxy-a17-com-ia--256gb--8gb-ram--camera-de-50mp--tela-de-6-7---nfc--ip54--cinza",
+   "items": [
+    {
+     "itemId": "8731707",
+     "ean": "7892509144902",
+     "images": [
+      {
+       "imageId": "36732500",
+       "cacheId": "36732500",
+       "imageTag": "",
+       "imageLabel": "SAMSUNGGALAXYA17256GBCINZA",
+       "imageText": "SAMSUNGGALAXYA17256GBCINZA",
+       "imageUrl": "https://americanas.vtexassets.com/arquivos/ids/36732500/SAMSUNGGALAXYA17256GBCINZA.jpg?v=638947782849300000"
+      }
+     ],
+     "sellers": [
+      {
+       "sellerName": "AMERICANAS SA",
+       "sellerDefault": true,
+       "commertialOffer": {
+        "Price": 1383.33,
+        "ListPrice": 1383.33,
+        "PriceWithoutDiscount": 1383.33,
+        "spotPrice": 1245,
+        "IsAvailable": null,
+        "AvailableQuantity": 10000
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "productId": "999",
+   "productName": "Samsung Galaxy A17 128GB 4GB RAM Preto Tela 6.7\" Super AMOLED Câmera 50MP IA NFC IP54",
+   "link": "/celular-samsung-galaxy-a17-com-ia--128gb--4gb-ram--camera-de-50mp--tela-de-6-7---nfc--ip54--preto/p",
+   "linkText": "celular-samsung-galaxy-a17-com-ia--128gb--4gb-ram--camera-de-50mp--tela-de-6-7---nfc--ip54--preto",
+   "items": [
+    {
+     "itemId": "8728436",
+     "ean": "7892509144766",
+     "images": [
+      {
+       "imageId": "36712538",
+       "cacheId": "36712538",
+       "imageTag": "",
+       "imageLabel": "SAMSUNGGALAXYA17128GBPRETO",
+       "imageText": "SAMSUNGGALAXYA17128GBPRETO",
+       "imageUrl": "https://americanas.vtexassets.com/arquivos/ids/36712538/SAMSUNGGALAXYA17128GBPRETO.jpg?v=638947778715130000"
+      }
+     ],
+     "sellers": [
+      {
+       "sellerName": "AMERICANAS SA",
+       "sellerDefault": true,
+       "commertialOffer": {
+        "Price": 1199,
+        "ListPrice": 1199,
+        "PriceWithoutDiscount": 1199,
+        "spotPrice": 1079.1,
+        "IsAvailable": false,
+        "AvailableQuantity": 0
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "recordsFiltered": 8172
+}

@@ -92,3 +92,29 @@ lojas:
       - https://www.casasbahia.com.br/c/telefones-e-celulares
       - https://www.casasbahia.com.br/c/informatica
       - https://www.casasbahia.com.br/c/tv-e-video
+  americanas:
+    # VTEX (API de vitrine). Submarino e Shoptime hoje redirecionam pra cá
+    ativo: true
+    urls:
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/celulares-e-smartphones?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/computadores-e-informatica?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/consoles-e-games?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/audio-e-video?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/tablets?sort=orders:desc
+  carrefour:
+    # VTEX (API de vitrine). Muito marketplace: veja o vendedor no alerta
+    ativo: true
+    urls:
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/celulares-smartphones-e-smartwatches?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/informatica?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/consoles-e-games?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/tvs-e-video?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/audio?sort=orders:desc
+  fastshop:
+    # VTEX (API de vitrine)
+    ativo: true
+    urls:
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/apple?sort=orders:desc
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/celular-tablet-e-smartwatch?sort=orders:desc
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/informatica-e-games?sort=orders:desc
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/audio?sort=orders:desc

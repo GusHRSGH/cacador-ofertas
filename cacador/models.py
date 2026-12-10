@@ -13,6 +13,7 @@ class Offer:
     list_price: float | None = None  # o "de" que a loja mostra
     gtin: str | None = None          # EAN, usado pra comparar entre lojas
     image: str | None = None
+    seller: str | None = None        # quem vende (a própria loja ou um parceiro de marketplace)
 
     @property
     def key(self) -> str:

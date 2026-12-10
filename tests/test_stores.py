@@ -114,3 +114,18 @@ def test_rotation_off_without_db_or_zero():
     http = FakeHttp()
     collect(FakeStore(["a"]), http, pages=2, debug_dir=None, db=None, rotating=4)
     assert http.urls == ["a?p=1", "a?p=2"]
+
+
+def test_vtex_americanas_uses_pix_spot_price():
+    from cacador.stores import Americanas
+    st = Americanas([])
+    html = (FIX / "americanas.json").read_text(encoding="utf-8")
+    o = {x.sku: x for x in st.parse(html, "https://www.americanas.com.br/api")}
+    a17 = o["8254077"]                       # conferido no site: R$ 1.245 no Pix
+    assert a17.price == 1245
+    assert a17.list_price == 1383.33         # preço "cheio" vira o "de"
+    assert a17.gtin == "7892509144902"
+    assert a17.seller == "AMERICANAS SA"
+    assert a17.url.startswith("https://www.americanas.com.br/celular-samsung-galaxy-a17")
+    assert "999" not in o                    # indisponível fica de fora
+    assert st.total_pages(html) == 50        # 8.172 itens, mas a API para na página 50

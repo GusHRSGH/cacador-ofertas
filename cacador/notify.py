@@ -15,6 +15,9 @@ STORE_NAMES = {
     "terabyte": "Terabyte",
     "magalu": "Magalu",
     "casasbahia": "Casas Bahia",
+    "americanas": "Americanas",
+    "carrefour": "Carrefour",
+    "fastshop": "Fast Shop",
 }
 
 CONF_EMOJI = {"alta": "🚨", "média": "🔥", "baixa": "👀", "conferir": "⚠️"}
