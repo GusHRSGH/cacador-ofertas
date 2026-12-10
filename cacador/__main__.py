@@ -24,7 +24,7 @@ from .http import Blocked, Http, looks_blocked
 from . import bot
 from .match import MarketIndex
 from .models import Offer
-from .notify import format_alert, format_digest, is_loud, normalize, send, send_alert
+from .notify import format_alert, format_digest, format_wish_digest, is_loud, normalize, send, send_alert
 from .stores import REGISTRY, Store, build_stores
 
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
             by_url[bot.url_id(o.url)] = o
             a = detect(db, o, acfg, today, now, market=market)
             if a is None and not paused:
-                a = bot.match_wishes(db, o, today, now)
+                a = bot.match_wishes(db, o, today, now, acfg)
             if a:
                 enrich(db, a, today, acfg, prio_words)
                 alerts.append(a)
@@ -278,12 +278,28 @@ def main(argv: list[str] | None = None) -> int:
     limit = int(acfg.get("max_alertas_por_execucao", 25))
     # "baixa" sem prioridade vira UMA mensagem resumida (sem foto, sem som)
     digest = [a for a in alerts if a.confidence == "baixa" and not is_loud(a)]
-    single = [a for a in alerts if a not in digest]
+    # desejo que bateu com 3+ produtos vira UMA mensagem por desejo (senão entope o chat)
+    by_wish: dict[int, list] = {}
+    for a in alerts:
+        if a.kind == "desejo":
+            by_wish.setdefault(a.wish_id, []).append(a)
+    wish_groups = {w: g for w, g in by_wish.items() if len(g) >= 3}
+    grouped = {id(a) for g in wish_groups.values() for a in g}
+    single = [a for a in alerts if a not in digest and id(a) not in grouped]
     if paused and not args.dry_run:
         print(f"[bot] pausado: {len(alerts)} alerta(s) segurados (voltam na próxima rodada se ainda valerem)")
     else:
         for msg in notices:
             print("\n" + msg) if args.dry_run else send(msg, silent=True)
+        terms = {wid: t for wid, t, _ in bot.wishes(db)}
+        for wid, group in wish_groups.items():
+            msg = format_wish_digest(terms.get(wid, "?"), wid, group)
+            if args.dry_run:
+                print("\n" + msg)
+            elif send(msg):
+                for a in group:
+                    db.mark_alert(a.offer.key, a.offer.price, now)
+                    db.log_alert(a, now)
         for a in single[:limit]:
             if args.dry_run:
                 print("\n" + format_alert(a))

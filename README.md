@@ -157,7 +157,8 @@ Pra ver local: `python -m cacador --dry-run --painel site` e depois
 começo) comparam **palavra inteira, sem acento e sem maiúscula**. Comparar
 pedaço de palavra dava ruim: "capa" pegava "capa**cidade**", "case" pegava
 "Show**case**". No primeiro teste com as 12 lojas, os alertas caíram de 18 pra 6
-e só sobrou produto de verdade. O filtro não vale pra lista de desejos.
+e só sobrou produto de verdade. Vale também pra lista de desejos, a não ser que
+a palavra esteja no próprio desejo (`/desejo capa iphone 17 100` acha capa).
 
 ## Avisos
 

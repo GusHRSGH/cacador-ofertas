@@ -103,3 +103,25 @@ def test_menu_bate_com_handle():
             continue
         r = bot.handle(db, f"/{cmd}", NOW)
         assert r is None or not r.startswith("🤖"), cmd
+
+
+def test_desejo_ignora_acessorio_e_mostra_teto():
+    db = mkdb()
+    bot.handle(db, "/desejo iphone 17 6000", NOW)
+    acfg = {"excluir_se_comecar_com": ["capa"], "excluir_palavras": ["usado"]}
+    assert bot.match_wishes(db, offer("Capa para iPhone 17", 50, sku="c"), TODAY, NOW, acfg) is None
+    a = bot.match_wishes(db, offer("Apple iPhone 17 256GB", 5000, sku="i"), TODAY, NOW, acfg)
+    assert a and a.wish_id == 1
+    txt = format_alert(a)
+    assert "seu teto: R$ 6.000,00" in txt and "normal" not in txt and "📉" not in txt
+    bot.handle(db, "/desejo capa iphone 17 100", NOW)      # pediu capa: aí pode
+    assert bot.match_wishes(db, offer("Capa para iPhone 17", 50, sku="c2"), TODAY, NOW, acfg)
+
+
+def test_resumo_de_desejo():
+    from cacador.notify import format_wish_digest
+    alerts = [Alert(offer(f"Jogo {i} PS5", 100 + i, sku=str(i)), 2500, .9, "x", "alta", kind="desejo", wish_id=1)
+              for i in range(14)]
+    txt = format_wish_digest("ps5", 1, alerts)
+    assert "bateu com 14 produtos" in txt and txt.count("• <a") == 10 and "mais 4" in txt
+    assert txt.index("Jogo 0 PS5") < txt.index("Jogo 9 PS5")

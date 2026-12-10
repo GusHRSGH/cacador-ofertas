@@ -123,11 +123,20 @@ def wishes(db: DB) -> list[tuple[int, str, float]]:
     return db.con.execute("select id, terms, max_price from wishes order by id").fetchall()
 
 
-def match_wishes(db: DB, o: Offer, today: date, now: datetime) -> Alert | None:
-    """Oferta bate com algum desejo? Não repete o mesmo produto por 24h, a não ser que caia mais."""
+def match_wishes(db: DB, o: Offer, today: date, now: datetime, acfg: dict | None = None) -> Alert | None:
+    """Oferta bate com algum desejo? Não repete o mesmo produto por 24h, a não ser que caia mais.
+
+    O filtro de acessório/usado do config vale aqui também ("iphone 17" não
+    pega "Capa para iPhone 17"), a não ser que a palavra esteja no próprio desejo."""
+    from .detect import _excluded
+    acfg = acfg or {}
     title = normalize(o.title)
     for wid, terms, max_price in wishes(db):
         if o.price > max_price or not all(t in title for t in terms.split()):
+            continue
+        words = [w for w in acfg.get("excluir_palavras", []) if normalize(w) not in terms]
+        prefixes = [w for w in acfg.get("excluir_se_comecar_com", []) if normalize(w) not in terms]
+        if _excluded(o.title, words, prefixes):
             continue
         k = f"desejo:{wid}:{o.key}"
         last = db.get_meta(k)
@@ -137,7 +146,7 @@ def match_wishes(db: DB, o: Offer, today: date, now: datetime) -> Alert | None:
                 continue
         db.set_meta(k, f"{o.price}|{now.isoformat(timespec='seconds')}")
         return Alert(o, max_price, max(0.0, 1 - o.price / max_price), f"seu desejo #{wid}: \"{terms}\" até {brl(max_price)}",
-                     "alta", kind="desejo")
+                     "alta", kind="desejo", wish_id=wid)
     return None
 
 

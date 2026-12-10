@@ -62,8 +62,12 @@ def format_alert(a: Alert) -> str:
     if a.priority:
         lines.append("🔥 <b>PRIORIDADE</b> (tá na sua lista)")
     lines += ["", f"<b>{e(o.title[:180])}</b>", ""]
-    lines.append(f"💰 <b>{brl(o.price)}</b>" + (f"  (normal: {brl(a.ref_price)})" if a.ref_price > o.price else ""))
-    if a.ref_price > o.price:
+    if a.kind == "desejo":
+        # o ref do desejo é o SEU teto, não o preço normal do produto
+        lines.append(f"💰 <b>{brl(o.price)}</b>  (seu teto: {brl(a.ref_price)})")
+    else:
+        lines.append(f"💰 <b>{brl(o.price)}</b>" + (f"  (normal: {brl(a.ref_price)})" if a.ref_price > o.price else ""))
+    if a.ref_price > o.price and a.kind != "desejo":
         lines.append(f"📉 <b>-{a.drop:.0%}</b> · economiza {brl(a.ref_price - o.price)}")
     if a.hist_days:
         partes = []
@@ -102,6 +106,19 @@ def format_digest(alerts: list[Alert]) -> str:
         o = a.offer
         lines.append(f"• <a href=\"{e(o.url)}\">{e(o.title[:70])}</a>\n"
                      f"   {e(loja(o.store))}: <b>{brl(o.price)}</b> (de {brl(a.ref_price)}, -{a.drop:.0%})")
+    return "\n".join(lines)
+
+
+def format_wish_digest(terms: str, wid: int, alerts: list[Alert], show: int = 10) -> str:
+    """Desejo que bateu com MUITA coisa: uma mensagem só, do mais barato pro mais caro."""
+    alerts = sorted(alerts, key=lambda a: a.offer.price)
+    lines = [f"🎯 <b>Seu desejo #{wid} \"{e(terms)}\" bateu com {len(alerts)} produtos</b>",
+             f"<i>Os {min(show, len(alerts))} mais baratos. Desejo muito genérico? Refina com /remover {wid} e um /desejo mais específico.</i>", ""]
+    for a in alerts[:show]:
+        o = a.offer
+        lines.append(f"• <a href=\"{e(o.url)}\">{e(o.title[:70])}</a>\n   {e(loja(o.store))}: <b>{brl(o.price)}</b>")
+    if len(alerts) > show:
+        lines.append(f"\n…e mais {len(alerts) - show}.")
     return "\n".join(lines)
 
 
