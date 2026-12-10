@@ -125,3 +125,12 @@ def test_resumo_de_desejo():
     txt = format_wish_digest("ps5", 1, alerts)
     assert "bateu com 14 produtos" in txt and txt.count("• <a") == 10 and "mais 4" in txt
     assert txt.index("Jogo 0 PS5") < txt.index("Jogo 9 PS5")
+
+
+def test_desejo_entende_apelido():
+    db = mkdb()
+    bot.handle(db, "/desejo console ps5 5000", NOW)
+    assert bot.match_wishes(db, offer("Console PlayStation 5 Slim Digital 825GB", 4500, sku="p"), TODAY, NOW)
+    bot.handle(db, "/desejo playstation 5 5000", NOW)
+    assert bot.match_wishes(db, offer("Console PS5 Slim 1TB", 4500, sku="q"), TODAY, NOW)
+    assert bot.match_wishes(db, offer("Console PlayStation 4 Slim", 1500, sku="r"), TODAY, NOW) is None

@@ -23,6 +23,7 @@ from .stores import REGISTRY
 
 AJUDA = """🤖 <b>Comandos do Caçador</b>
 /desejo rtx 4070 3000  → me avisa se achar "rtx 4070" por até R$ 3.000
+   (todas as palavras precisam estar no título; use poucas: "console ps5", não "console video game ps5")
 /lista  → seus desejos e se tô pausado
 /remover 2  → apaga o desejo nº 2
 /pausar 3h  → silêncio por 3h (aceita 30m, 3h, 2d)
@@ -123,6 +124,24 @@ def wishes(db: DB) -> list[tuple[int, str, float]]:
     return db.con.execute("select id, terms, max_price from wishes order by id").fetchall()
 
 
+# Apelidos: o título pode usar um nome e o desejo outro. Vale nos dois sentidos.
+ALIASES = [("ps5", "playstation 5"), ("ps4", "playstation 4"), ("xbox series x", "xsx"),
+           ("nintendo switch 2", "switch 2"), ("iphone", "apple iphone"), ("notebook", "laptop"),
+           ("tv", "televisao"), ("tv", "smart tv"), ("celular", "smartphone"), ("fone", "headphone"),
+           ("placa de video", "gpu")]
+
+
+def expand(title_norm: str) -> str:
+    """Título + os apelidos que ele contém, pra "ps5" achar "Console PlayStation 5"."""
+    extra = []
+    for a, b in ALIASES:
+        if re.search(rf"\b{re.escape(a)}\b", title_norm):
+            extra.append(b)
+        if re.search(rf"\b{re.escape(b)}\b", title_norm):
+            extra.append(a)
+    return title_norm + (" | " + " | ".join(extra) if extra else "")
+
+
 def match_wishes(db: DB, o: Offer, today: date, now: datetime, acfg: dict | None = None) -> Alert | None:
     """Oferta bate com algum desejo? Não repete o mesmo produto por 24h, a não ser que caia mais.
 
@@ -130,7 +149,7 @@ def match_wishes(db: DB, o: Offer, today: date, now: datetime, acfg: dict | None
     pega "Capa para iPhone 17"), a não ser que a palavra esteja no próprio desejo."""
     from .detect import _excluded
     acfg = acfg or {}
-    title = normalize(o.title)
+    title = expand(normalize(o.title))
     for wid, terms, max_price in wishes(db):
         if o.price > max_price or not all(t in title for t in terms.split()):
             continue
