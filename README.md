@@ -51,7 +51,7 @@ Testado a partir de servidor e confirmado no GitHub Actions (workflow `diagnosti
 | Kalunga | ✅ | cards HTML | "à vista" do card (NÃO o JSON de analytics) |
 | eFácil | ✅ | JSON do Next.js | `precoPor` (à vista)* |
 | ChipArt | ✅ | JSON do Next.js | `precoVenda` (Pix) |
-| Dell | ✅ | JSON por card | `dellPrice` |
+| Dell | ⚠️ instável | JSON por card | `dellPrice` (o Actions às vezes leva 403; quando bloqueia, a loja é pulada na rodada) |
 | Samsung | ✅ | JSON-LD | preço da página |
 | Amazon, Mercado Livre, Pichau, Terabyte, Magalu, Casas Bahia | ⛔ bloqueadas | — | — |
 | Lenovo, Pato Loco | ⛔ sem dado no HTML (100% JavaScript) | — | — |
