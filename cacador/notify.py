@@ -24,12 +24,14 @@ HEADLINES = {
     "média": "🔥 A {loja} tá de brincadeira com esse preço",
     "baixa": "👀 Pode ser só o \"de\" inflado da {loja}, mas olha isso",
     "conferir": "⚠️ OU É ERRO DE PREÇO OU EU LI ERRADO, CONFERE AÍ",
+    "promo": "💡 Não é erro, mas é o menor preço que vi na {loja}",
 }
 FOOTERS = {
     "alta": "confiança: ALTA, comparei com o histórico, não é golpe (eu acho) 🙏",
     "média": "confiança: MÉDIA, comparei com outra loja 🤔",
     "baixa": "confiança: BAIXA, só tenho o \"de\" da loja como referência 🧂",
     "conferir": "confiança: CONFERIR, queda de 95%+ costuma ser erro meu, abre e vê 🔍",
+    "promo": "promoção boa de verdade (comparei com o histórico, não com o \"de\") 🛍️",
 }
 
 
@@ -52,6 +54,8 @@ def format_alert(a: Alert) -> str:
     lines = []
     if a.kind == "desejo":
         lines.append(f"🎯 <b>ACHEI SEU DESEJO</b> na {e(nome)}!")
+    elif a.kind == "seguido":
+        lines.append(f"👁️ <b>CAIU O PREÇO</b> do que você tá seguindo na {e(nome)}!")
     else:
         head = HEADLINES.get(a.confidence, HEADLINES["média"]).format(loja=nome.upper())
         lines.append(f"<b>{e(head)}</b>")
@@ -79,7 +83,25 @@ def format_alert(a: Alert) -> str:
     lines.append(f"🧾 Referência: {e(a.reason)}")
     for x in a.extras[:3]:
         lines.append(f"• {e(x)}")
-    lines += ["", f"<i>{e(FOOTERS.get(a.confidence, '')) if a.kind != 'desejo' else 'lista de desejos ✅'}</i>"]
+    foot = {"desejo": "lista de desejos ✅", "seguido": "produto que você mandou seguir 👁️"}.get(a.kind)
+    lines += ["", f"<i>{e(foot or FOOTERS.get(a.confidence, ''))}</i>"]
+    return "\n".join(lines)
+
+
+def is_loud(a: Alert) -> bool:
+    """Toca o celular? Só pro que vale largar tudo: alta/média/conferir, prioridade e desejo.
+    "baixa" (só o "de" da loja) e "promo" chegam no silêncio."""
+    return a.priority or a.kind == "desejo" or a.confidence not in ("baixa", "promo")
+
+
+def format_digest(alerts: list[Alert]) -> str:
+    """Vários alertas fracos (confiança baixa) numa mensagem só, sem foto."""
+    lines = [f"🧂 <b>{len(alerts)} descontos com cara de \"de\" inflado</b>",
+             "<i>Só tenho o preço \"de\" da loja como referência. Vale olhar, não vale correr.</i>", ""]
+    for a in alerts:
+        o = a.offer
+        lines.append(f"• <a href=\"{e(o.url)}\">{e(o.title[:70])}</a>\n"
+                     f"   {e(loja(o.store))}: <b>{brl(o.price)}</b> (de {brl(a.ref_price)}, -{a.drop:.0%})")
     return "\n".join(lines)
 
 
@@ -106,7 +128,7 @@ def _api(method: str, data: dict) -> dict | None:
     return r.json()
 
 
-def send(text: str) -> bool:
+def send(text: str, silent: bool = False) -> bool:
     """Mensagem de texto simples. Sem token configurado, só imprime."""
     token, chat = _creds()
     if not token or not chat:
@@ -114,24 +136,47 @@ def send(text: str) -> bool:
         print(text)
         return False
     return _api("sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML",
-                                "disable_web_page_preview": True}) is not None
+                                "disable_web_page_preview": True,
+                                "disable_notification": silent}) is not None
+
+
+def send_png(png: bytes, caption: str, silent: bool = True) -> bool:
+    """Manda uma imagem gerada aqui (o gráfico do /preco). Upload multipart."""
+    token, chat = _creds()
+    if not token or not chat:
+        print(f"---- (Telegram não configurado: gráfico de {len(png)} bytes não enviado) ----")
+        return False
+    try:
+        r = httpx.post(f"https://api.telegram.org/bot{token}/sendPhoto",
+                       data={"chat_id": chat, "caption": caption[:1024], "parse_mode": "HTML",
+                             "disable_notification": str(silent).lower()},
+                       files={"photo": ("grafico.png", png, "image/png")}, timeout=40)
+    except httpx.HTTPError as ex:
+        print(f"[telegram] sendPhoto (upload) falhou: {ex!r}")
+        return False
+    if r.status_code != 200:
+        print(f"[telegram] sendPhoto (upload) falhou {r.status_code}: {r.text[:300]}")
+    return r.status_code == 200
 
 
 def send_alert(a: Alert) -> bool:
-    """Alerta com FOTO grande + botão "Abrir oferta". Se a foto falhar, vai sem."""
+    """Alerta com FOTO grande + botão "Abrir oferta". Se a foto falhar, vai sem.
+    Os fracos (baixa/promo) chegam sem som, os fortes tocam."""
     text = format_alert(a)
     token, chat = _creds()
     if not token or not chat:
         print("---- (Telegram não configurado, imprimindo) ----")
         print(text)
         return False
+    silent = not is_loud(a)
     kb = {"inline_keyboard": [[{"text": "🛒 Abrir oferta", "url": a.offer.url}]]}
     if a.offer.image and len(text) <= 1024:   # legenda de foto tem limite de 1024
         if _api("sendPhoto", {"chat_id": chat, "photo": a.offer.image, "caption": text,
-                              "parse_mode": "HTML", "reply_markup": kb}):
+                              "parse_mode": "HTML", "reply_markup": kb, "disable_notification": silent}):
             return True
     return _api("sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML",
-                                "disable_web_page_preview": False, "reply_markup": kb}) is not None
+                                "disable_web_page_preview": False, "reply_markup": kb,
+                                "disable_notification": silent}) is not None
 
 
 def normalize(s: str) -> str:

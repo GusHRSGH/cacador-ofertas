@@ -1,0 +1,27 @@
+name: manter-vivo
+
+# O GitHub DESLIGA os agendamentos (cron) de repositório público que passa 60
+# dias sem nenhum commit. Este workflow faz 1 commit por mês só pra isso não
+# acontecer. Não mexe em nada do robô.
+on:
+  schedule:
+    - cron: "17 15 1 * *"   # dia 1 de cada mês, 12:17 em Brasília
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p estado
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > estado/keepalive.txt
+          git config user.name "cacador-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add estado/keepalive.txt
+          git commit -m "keepalive: commit mensal pro GitHub não desligar o cron"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done
+          exit 1

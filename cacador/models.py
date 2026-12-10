@@ -34,4 +34,4 @@ class Alert:
     hist_days: int = 0                # há quantos dias o robô acompanha o produto
     others: list[tuple[str, float]] = field(default_factory=list)  # mesmo EAN em outras lojas
     priority: bool = False            # bateu com a lista de prioridades do config
-    kind: str = "erro"                # "erro" (quase erro de preço) ou "desejo" (lista de desejos)
+    kind: str = "erro"                # "erro", "promo", "desejo" (lista de desejos) ou "seguido" (/seguir)

@@ -22,6 +22,7 @@ prioridade:
 
 alerta:
   desconto_minimo: 0.50          # avisa quando o preço fica 50%+ abaixo do preço normal do produto
+  promo_desconto: 0.25           # 💡 promoção boa: menor preço da janela E 25%+ abaixo da mediana (sem som)
   desconto_sem_historico: 0.75   # produto novo (sem histórico): só confia no "de" da loja se o desconto for 75%+
   min_dias_historico: 2          # dias de histórico necessários antes de usar a mediana como referência
   janela_dias: 30                # quantos dias de histórico entram na mediana

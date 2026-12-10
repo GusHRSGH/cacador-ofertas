@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import threading
@@ -18,10 +19,13 @@ import yaml
 
 from .db import DB
 from .detect import detect
+from .extract import offers_from_json_ld
 from .http import Blocked, Http, looks_blocked
 from . import bot
-from .notify import format_alert, normalize, send, send_alert
-from .stores import Store, build_stores
+from .match import MarketIndex
+from .models import Offer
+from .notify import format_alert, format_digest, is_loud, normalize, send, send_alert
+from .stores import REGISTRY, Store, build_stores
 
 TZ = ZoneInfo("America/Sao_Paulo")
 
@@ -131,6 +135,34 @@ def enrich(db: DB, a, today, acfg: dict, prio_words: list[str]) -> None:
     a.priority = any(w in title for w in prio_words)
 
 
+def follow_offer(url: str, store: str, by_url: dict, http_cfg: dict) -> Offer | None:
+    """Preço atual de um produto seguido. Primeiro procura no que a rodada já
+    coletou (mesmo link na listagem); se não achar, abre a página do produto."""
+    o = by_url.get(bot.url_id(url))
+    if o is not None:
+        return o
+    cls = REGISTRY[store]
+    http = Http(timeout=http_cfg.get("timeout", 25), pause=tuple(http_cfg.get("pausa_segundos", [2.0, 5.0])))
+    try:
+        resp = http.get(url)
+    except Exception as ex:
+        print(f"  [seguir] {url}: {ex!r}")
+        return None
+    if resp.status_code >= 400 or looks_blocked(resp.status_code, resp.text):
+        print(f"  [seguir] {url}: HTTP {resp.status_code} / bloqueio, tento na próxima")
+        return None
+    # a página do produto costuma ter JSON-LD do próprio produto (e às vezes de outros, relacionados)
+    raws = offers_from_json_ld(store, resp.text, cls.base) or [o.__dict__ for o in cls([]).parse(resp.text, url)]
+    want = bot.url_id(url)
+    pick = next((r for r in raws if bot.url_id(r["url"]) == want), raws[0] if raws else None)
+    if not pick:
+        print(f"  [seguir] {url}: não achei o preço na página")
+        return None
+    o = Offer(**pick)
+    o.url = url
+    return o
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="cacador")
     ap.add_argument("--config", default="config.yaml")
@@ -139,6 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pages", type=int, help="sobrescreve paginas_por_url")
     ap.add_argument("--dry-run", action="store_true", help="não manda Telegram nem marca alertas")
     ap.add_argument("--debug", action="store_true", help="salva o HTML baixado em debug/")
+    ap.add_argument("--painel", help="gera o painel (site estático) nessa pasta")
+    ap.add_argument("--estado", default="estado/usuario.json", help="backup dos seus desejos/seguidos")
     args = ap.parse_args(argv)
 
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
@@ -152,10 +186,15 @@ def main(argv: list[str] | None = None) -> int:
 
     db = DB(args.db)
     bot.ensure_schema(db)
+    state_path = Path(args.estado)
+    if bot.restore_state(db, state_path, now):
+        print(f"[estado] banco novo: restaurei desejos/seguidos de {state_path}")
+    active = {n for n, sc in (cfg.get("lojas") or {}).items() if sc.get("ativo", True)}
     if not args.dry_run:
-        n = bot.process_commands(db, now)
+        n = bot.process_commands(db, now, {"active": active, "acfg": bot.apply_prefs(db, acfg)})
         if n:
             print(f"[bot] {n} comando(s) respondido(s)")
+    acfg = bot.apply_prefs(db, acfg)   # /ignorar e /minimo por cima do config
     paused = bot.is_paused(db, now)
     prio_words = [normalize(w) for w in (cfg.get("prioridade") or [])]
     pages = args.pages or int(ccfg.get("paginas_por_url", 2))
@@ -182,6 +221,12 @@ def main(argv: list[str] | None = None) -> int:
         results = list(pool.map(run, stores))
     meta.flush(db)
 
+    # Preço de mercado (Zoom) por título. Montado ANTES de gravar a rodada de
+    # hoje, com os últimos 3 dias: suficiente e não depende da ordem das lojas.
+    market = MarketIndex(db, today)
+    print(f"[mercado] {len(market)} preços da Zoom pra comparar por título")
+    by_url = {}
+
     for store, offers, err in results:
         if isinstance(err, Blocked):
             report[store.name] = f"BLOQUEADA ({err})"
@@ -194,7 +239,8 @@ def main(argv: list[str] | None = None) -> int:
             if o.key in seen:
                 continue
             seen.add(o.key)
-            a = detect(db, o, acfg, today, now)
+            by_url[bot.url_id(o.url)] = o
+            a = detect(db, o, acfg, today, now, market=market)
             if a is None and not paused:
                 a = bot.match_wishes(db, o, today, now)
             if a:
@@ -209,19 +255,49 @@ def main(argv: list[str] | None = None) -> int:
         total += len(seen)
     db.commit()
 
-    # prioridade primeiro, depois desejos, depois confiança alta, depois maior queda
-    alerts.sort(key=lambda a: (not a.priority, a.kind != "desejo", a.confidence != "alta", -a.drop))
+    # /seguir: qualquer queda vira alerta (fora da regra dos 50%)
+    notices = []
+    if not args.store:
+        for fid, url, st, title, last in bot.follows(db):
+            o = follow_offer(url, st, by_url, ccfg)
+            fa, notice = bot.check_follow(db, fid, url, st, title, last, o, now)
+            if fa:
+                enrich(db, fa, today, acfg, prio_words)
+                alerts.append(fa)
+            if notice:
+                notices.append(notice)
+        db.commit()
+
+    # prioridade, desejos e seguidos primeiro, depois confiança, depois maior queda.
+    # Promo (não é erro) fica por último.
+    rank = {"alta": 0, "conferir": 1, "média": 2, "baixa": 3, "promo": 4}
+    alerts.sort(key=lambda a: (not a.priority, a.kind not in ("desejo", "seguido"),
+                               rank.get(a.confidence, 5), -a.drop))
     limit = int(acfg.get("max_alertas_por_execucao", 25))
+    # "baixa" sem prioridade vira UMA mensagem resumida (sem foto, sem som)
+    digest = [a for a in alerts if a.confidence == "baixa" and not is_loud(a)]
+    single = [a for a in alerts if a not in digest]
     if paused and not args.dry_run:
         print(f"[bot] pausado: {len(alerts)} alerta(s) segurados (voltam na próxima rodada se ainda valerem)")
     else:
-        for a in alerts[:limit]:
+        for msg in notices:
+            print("\n" + msg) if args.dry_run else send(msg, silent=True)
+        for a in single[:limit]:
             if args.dry_run:
                 print("\n" + format_alert(a))
             elif send_alert(a):
                 db.mark_alert(a.offer.key, a.offer.price, now)
-        if len(alerts) > limit and not args.dry_run:
-            send(f"(+{len(alerts) - limit} alertas cortados nessa rodada)")
+                db.log_alert(a, now)
+        if len(single) > limit and not args.dry_run:
+            send(f"(+{len(single) - limit} alertas cortados nessa rodada)", silent=True)
+        if digest:
+            chunk = digest[:15]
+            if args.dry_run:
+                print("\n" + format_digest(chunk))
+            elif send(format_digest(chunk), silent=True):
+                for a in chunk:
+                    db.mark_alert(a.offer.key, a.offer.price, now)
+                    db.log_alert(a, now)
         for msg in ended[:10]:
             print("\n" + msg) if args.dry_run else send(msg)
 
@@ -233,7 +309,24 @@ def main(argv: list[str] | None = None) -> int:
                  + "\n".join(f"• {k}: {v}" for k, v in report.items()))
             db.set_meta("last_blind_warning", now.isoformat())
 
+    # status das lojas pro painel (e pra você ver quando cada uma funcionou pela última vez)
+    if not args.store:
+        status = json.loads(db.get_meta("status_lojas") or "{}")
+        for name, msg in report.items():
+            ok = msg.endswith("produtos") and not msg.startswith("0 ")
+            prev = status.get(name, {})
+            status[name] = {"msg": msg, "ok": ok, "ts": now.isoformat(timespec="seconds"),
+                            "ultimo_ok": now.isoformat(timespec="seconds") if ok else prev.get("ultimo_ok")}
+        db.set_meta("status_lojas", json.dumps(status, ensure_ascii=False))
+
     db.prune(today, int(ccfg.get("reter_dias", 45)))
+    db.commit()
+    if not args.dry_run and not args.store and bot.save_state(db, state_path):
+        print(f"[estado] backup atualizado em {state_path}")
+    if args.painel:
+        from .painel import export
+        n = export(db, Path(args.painel), cfg, now)
+        print(f"[painel] {n} produtos exportados pra {args.painel}")
     db.close()
 
     print("\n== Resumo")

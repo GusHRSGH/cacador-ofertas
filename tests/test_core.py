@@ -48,7 +48,32 @@ def test_history_drop_alerts():
 def test_small_drop_ignored():
     db = DB(":memory:")
     seed_history(db, 2000)
-    assert detect(db, offer(1500), CFG, TODAY, NOW) is None
+    assert detect(db, offer(1700), CFG, TODAY, NOW) is None          # -15%: nada
+
+
+def test_promo_tier_between_25_and_50():
+    db = DB(":memory:")
+    seed_history(db, 2000)
+    a = detect(db, offer(1500), CFG, TODAY, NOW)                     # -25% e menor da janela
+    assert a.kind == "promo" and a.confidence == "promo"
+    assert detect(db, offer(900), CFG, TODAY, NOW).kind == "erro"    # -55%: vira erro, não promo
+
+
+def test_promo_needs_new_low():
+    db = DB(":memory:")
+    seed_history(db, 2000)
+    seed_history(db, 1400, days=1)                                   # ontem já esteve a 1400
+    assert detect(db, offer(1450), CFG, TODAY, NOW) is None          # não é o menor da janela
+
+
+def test_market_price_by_title():
+    from cacador.match import MarketIndex
+    db = DB(":memory:")
+    db.record(offer(5699, store="zoom", sku="z1", title="iPhone 17 256GB"), TODAY, NOW)
+    mk = MarketIndex(db, TODAY)
+    a = detect(db, offer(2499, store="fastshop", title="Apple iPhone 17 256GB Preto"), CFG, TODAY, NOW, market=mk)
+    assert a and a.confidence == "média" and "Zoom" in a.reason and a.ref_price == 5699
+    assert detect(db, offer(2499, store="fastshop", sku="2", title="Apple iPhone 17 128GB"), CFG, TODAY, NOW, market=mk) is None
 
 
 def test_inflated_list_price_without_history_needs_75():

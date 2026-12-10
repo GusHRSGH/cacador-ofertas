@@ -1,8 +1,8 @@
 # Caçador de ofertas 🚨
 
-Robô pessoal que varre Amazon, Mercado Livre, KaBuM, Pichau, Terabyte, Magalu
-e Casas Bahia atrás de eletrônicos com preço absurdamente baixo e avisa no
-Telegram. Roda sozinho de hora em hora no GitHub Actions.
+Robô pessoal que varre 12 lojas de eletrônicos (tabela abaixo) atrás de preço
+absurdamente baixo e avisa no Telegram. Roda sozinho de 30 em 30 min no GitHub
+Actions e publica um painel com todos os produtos no GitHub Pages.
 
 ## Como ele decide que é "quase erro"
 
@@ -13,7 +13,14 @@ monta o próprio histórico e compara com ele:
 |---|---|---|
 | Preço 50%+ abaixo da **mediana dos últimos dias** na mesma loja | depois de 2 dias de histórico | alta |
 | Preço 50%+ abaixo do **mesmo EAN em outras lojas** | quando a loja informa o EAN | alta/média |
+| Preço 50%+ abaixo do **menor preço do mercado na Zoom**, casando pelo título | produto sem EAN que a Zoom também lista | média |
 | Preço 75%+ abaixo do **"de" da própria loja** | produto ainda sem histórico | baixa |
+| 💡 **Promo boa**: menor preço em 30 dias e 25%+ abaixo da mediana | não é erro, é promoção de verdade | promo (sem som) |
+
+O casamento por título é exigente de propósito: números e palavras de modelo
+(17, 256gb, pro, max, ti, super...) têm que ser **iguais**, e o resto do título
+precisa bater pelo menos pela metade. "iPhone 17 Pro 256GB" nunca casa com
+"iPhone 17 Pro Max 256GB". Perder um alerta é melhor que inventar um.
 
 Queda de 95%+ vem marcada como "conferir": às vezes é erro de verdade, às
 vezes é o robô que leu o número errado.
@@ -89,16 +96,19 @@ python -m cacador --store pichau --pages 1 --dry-run --debug --db data/teste.db
 - **Páginas quentes + rotação.** Páginas 1–2 de cada categoria toda rodada; mais
   10 páginas fundas por loja em rodízio, até varrer o catálogo todo.
 - Repo **público** = minutos de Actions ilimitados, então roda de 30 em 30 min.
-  Atenção: o GitHub pausa agendamentos de repo público depois de 60 dias sem
-  commit. Se os alertas sumirem, faça qualquer commit (ou rode o workflow na mão).
-  Atenção: o GitHub pausa agendamentos de repo público depois de 60 dias sem
-  commit. Se os alertas sumirem, faça qualquer commit (ou rode o workflow na mão).
+- O GitHub desliga agendamentos de repo público depois de 60 dias sem commit.
+  O workflow `manter-vivo` faz um commit por mês (`estado/keepalive.txt`) só pra
+  isso não acontecer.
 
 ## Telegram
 
 Alerta com foto, botão "Abrir oferta", histórico, vendedor, outras lojas e
 economia. Produtos da lista `prioridade` do `config.yaml` vêm com 🔥 e primeiro.
 Quando um produto alertado volta a subir 15%+, chega um "❌ Acabou".
+
+**Som:** só toca pra confiança alta/média/conferir, prioridade, desejo e produto
+seguido. Os de confiança baixa (só o "de" da loja) chegam **juntos numa mensagem
+só**, sem foto e sem som. A promo boa 💡 chega com foto, mas sem som.
 
 Comandos (lidos no começo de cada rodada, então a resposta demora até ~30 min):
 
@@ -109,11 +119,36 @@ Comandos (lidos no começo de cada rodada, então a resposta demora até ~30 min
 | `/remover 2` | apaga o desejo nº 2 |
 | `/pausar 3h` | silêncio por 3h (aceita `30m`, `3h`, `2d`) |
 | `/voltar` | acaba a pausa |
-| `/preco iphone 17` | menor preço que o robô já viu disso |
+| `/preco iphone 17` | menor preço que o robô já viu disso + gráfico de 30 dias |
+| `/top` | as 10 maiores quedas de hoje |
+| `/seguir <link>` | vigia esse produto e avisa **qualquer** queda (só lojas que funcionam) |
+| `/parar 1` | para de seguir o nº 1 do `/lista` |
+| `/ignorar soundbar` | nunca mais alerta nada com "soundbar" (`/ignorar` sozinho lista) |
+| `/liberar soundbar` | desfaz o `/ignorar` |
+| `/minimo 300` | só alerta produto de R$ 300 pra cima (`/minimo 0` desliga) |
 
 O bot só obedece o `chat_id` do `config.yaml`; mensagem de qualquer outra pessoa
-é ignorada. Desejos e histórico ficam no banco salvo no cache do Actions
-(se o cache se perder, refaça os `/desejo`).
+é ignorada.
+
+**Backup:** o histórico de preços fica no cache do Actions. O que você configurou
+pelo Telegram (desejos, seguidos, `/ignorar`, `/minimo`) também vai pra
+`estado/usuario.json`, commitado pelo próprio workflow quando muda. Se o cache
+sumir, o robô restaura dali. ⚠️ O repo é público, então esse arquivo também é:
+qualquer um vê seus desejos e links seguidos. Nada de dado pessoal vai lá.
+
+## Painel (GitHub Pages)
+
+A cada rodada o robô gera um site estático em `site/` e publica no Pages:
+tema escuro com cards e fotos, busca, filtro por loja e faixa de preço,
+ordenação (mais abaixo da mediana, maior queda em 24h, preço, nome), gráfico de
+30 dias por produto (passa o dedo/mouse pra ver o preço do dia, ou "ver como
+tabela"), maiores quedas do dia, alertas recentes e status de cada loja.
+
+Pra ligar (uma vez só): **Settings > Pages > Build and deployment > Source:
+GitHub Actions**. O endereço fica `https://gushrsgh.github.io/cacador-ofertas/`.
+
+Pra ver local: `python -m cacador --dry-run --painel site` e depois
+`python -m http.server -d site`.
 
 ## Filtro de acessórios
 

@@ -30,7 +30,8 @@ def _excluded(title: str, words: list[str], prefixes: list[str] = ()) -> bool:
     return any(re.match(rf"(?:kit\s+(?:com\s+)?\d*\s*)?{re.escape(normalize(p))}s?\b", t) for p in prefixes)
 
 
-def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime) -> Alert | None:
+def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None) -> Alert | None:
+    """`market`: MarketIndex (preços da Zoom) pra comparar por título; opcional."""
     th = float(cfg.get("desconto_minimo", 0.5))
     if o.price < float(cfg.get("preco_minimo", 0)):
         return None
@@ -58,12 +59,30 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime) -> Alert | N
                 lojas = ", ".join(sorted({s for s, _ in others}))
                 candidates.append(Alert(o, ref, drop, f"preço nas outras lojas ({lojas})", "alta" if len(others) > 1 else "média"))
 
+    # 2b) preço de mercado na Zoom, casando pelo título (quando não tem EAN)
+    if market is not None and o.store != "zoom" and not candidates:
+        hit = market.find(o.title)
+        if hit:
+            ztitle, zprice = hit
+            drop = 1 - o.price / zprice
+            if drop >= th:
+                candidates.append(Alert(o, zprice, drop, f"menor preço do mercado na Zoom ({ztitle[:60]})", "média",
+                                        others=[("zoom", zprice)]))
+
     # 3) sem histórico: só o "de" da loja
     if not has_history and not candidates and o.list_price and o.list_price > o.price:
         th_nh = float(cfg.get("desconto_sem_historico", 0.75))
         drop = 1 - o.price / o.list_price
         if drop >= th_nh:
             candidates.append(Alert(o, o.list_price, drop, "só o preço 'de' da loja (sem histórico ainda)", "baixa"))
+
+    # 4) PROMOÇÃO BOA (não é erro): menor preço da janela e 25%+ abaixo da mediana
+    if not candidates and has_history:
+        ref = median(hist)
+        drop = 1 - o.price / ref
+        if drop >= float(cfg.get("promo_desconto", 0.25)) and o.price < min(hist):
+            candidates.append(Alert(o, ref, drop, f"menor preço em {len(hist)} dias (mediana {ref:,.0f})".replace(",", "."),
+                                    "promo", kind="promo"))
 
     if not candidates:
         return None

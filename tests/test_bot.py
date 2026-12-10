@@ -58,9 +58,11 @@ def test_preco_lookup():
     for i, p in enumerate((3500, 3100, 3300)):
         d = TODAY - timedelta(days=3 - i)
         db.record(offer(price=p), d, datetime.combine(d, datetime.min.time(), TZ))
-    txt = bot.handle(db, "/preco rtx 4070", NOW)
+    txt = bot.price_lookup(db, "rtx 4070")
     assert "menor R$ 3.100,00" in txt and "último R$ 3.300,00" in txt
-    assert "Nunca vi" in bot.handle(db, "/preco geladeira", NOW)
+    assert "Nunca vi" in bot.price_lookup(db, "geladeira")
+    from cacador.chart import best_hit
+    assert best_hit(db, "rtx 4070")[3] == 3100
 
 
 def test_unknown_command_shows_help():

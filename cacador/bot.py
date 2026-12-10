@@ -9,13 +9,17 @@ outra pessoa que achar o bot e mandar comando é ignorada.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from datetime import date, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlparse
 
 from .db import DB
 from .models import Alert, Offer
 from .notify import _api, brl, e, format_end, loja, normalize, send
+from .stores import REGISTRY
 
 AJUDA = """🤖 <b>Comandos do Caçador</b>
 /desejo rtx 4070 3000  → me avisa se achar "rtx 4070" por até R$ 3.000
@@ -23,7 +27,13 @@ AJUDA = """🤖 <b>Comandos do Caçador</b>
 /remover 2  → apaga o desejo nº 2
 /pausar 3h  → silêncio por 3h (aceita 30m, 3h, 2d)
 /voltar  → acaba a pausa
-/preco iphone 17  → menor preço que eu já vi disso
+/preco iphone 17  → menor preço que eu já vi disso (+ gráfico)
+/top  → as 10 maiores quedas de hoje
+/seguir &lt;link&gt;  → vigio esse produto e aviso QUALQUER queda
+/parar 1  → para de seguir o nº 1 (número no /lista)
+/ignorar soundbar  → nunca mais me avisa de soundbar (/ignorar sozinho lista)
+/liberar soundbar  → desfaz o /ignorar
+/minimo 300  → só alerta produto acima de R$ 300 (/minimo 0 desliga)
 
 ⏳ Eu leio os comandos no começo de cada rodada, então a resposta pode demorar um pouco."""
 
@@ -32,6 +42,14 @@ create table if not exists wishes(
     id integer primary key autoincrement,
     terms text not null,
     max_price real not null,
+    created text not null
+);
+create table if not exists follows(
+    id integer primary key autoincrement,
+    url text not null,
+    store text not null,
+    title text,
+    last_price real,
     created text not null
 );
 """
@@ -92,6 +110,137 @@ def match_wishes(db: DB, o: Offer, today: date, now: datetime) -> Alert | None:
     return None
 
 
+# ---------------------------------------------------------------- preferências (/ignorar, /minimo)
+def user_ignore(db: DB) -> list[str]:
+    return json.loads(db.get_meta("user_ignorar") or "[]")
+
+
+def user_min(db: DB) -> float | None:
+    v = db.get_meta("user_minimo")
+    return float(v) if v else None
+
+
+def apply_prefs(db: DB, acfg: dict) -> dict:
+    """Junta o que você mandou pelo Telegram por cima do config.yaml."""
+    out = dict(acfg)
+    out["excluir_palavras"] = list(acfg.get("excluir_palavras", [])) + user_ignore(db)
+    m = user_min(db)
+    if m is not None:
+        out["preco_minimo"] = m
+    return out
+
+
+# ---------------------------------------------------------------- /seguir
+def store_for_url(url: str) -> str | None:
+    """Qual loja é esse link? Compara o domínio com o `base` de cada loja."""
+    host = (urlparse(url).hostname or "").lower()
+    for name, cls in REGISTRY.items():
+        bhost = urlparse(cls.base).hostname or ""
+        root = bhost.removeprefix("www.").removeprefix("site.")
+        if root and (host == root or host.endswith("." + root)):
+            return name
+    return None
+
+
+def url_id(url: str) -> str:
+    """Link sem https, www, ?query e #: pra comparar o link que você mandou com o da listagem."""
+    u = urlparse(url.strip())
+    return ((u.hostname or "").removeprefix("www.") + u.path).rstrip("/").lower()
+
+
+def follows(db: DB) -> list[tuple[int, str, str, str | None, float | None]]:
+    return db.con.execute("select id, url, store, title, last_price from follows order by id").fetchall()
+
+
+def add_follow(db: DB, url: str, active: set[str], now: datetime) -> str:
+    url = url.strip().strip("<>")
+    if not re.match(r"^https?://", url):
+        return "Manda o link inteiro: /seguir https://www.kabum.com.br/produto/..."
+    store = store_for_url(url)
+    if store is None:
+        return "Não conheço essa loja 😅 Sigo só as que eu já leio (manda /lista pra ver o que tô seguindo)."
+    if store not in active:
+        return f"A {e(loja(store))} me bloqueia, então não consigo vigiar esse link 🥀"
+    if any(url_id(u) == url_id(url) for _, u, *_ in follows(db)):
+        return "Já tô seguindo esse 👁️"
+    cur = db.con.execute("insert into follows(url, store, created) values(?,?,?)",
+                         (url, store, now.isoformat(timespec="seconds")))
+    return (f"👁️ Seguindo (#{cur.lastrowid}) na {e(loja(store))}. Na próxima rodada eu pego o preço atual "
+            "e a partir daí aviso QUALQUER queda.")
+
+
+def check_follow(db: DB, fid: int, url: str, store: str, title: str | None, last: float | None,
+                 offer: Offer | None, now: datetime) -> tuple[Alert | None, str | None]:
+    """Compara o preço de agora com o último visto. Devolve (alerta de queda, aviso de início)."""
+    if offer is None:
+        return None, None
+    db.con.execute("update follows set title=?, last_price=? where id=?", (offer.title, offer.price, fid))
+    if last is None:
+        return None, (f"👁️ Comecei a seguir #{fid}: {e(offer.title[:90])}\n"
+                      f"{e(loja(store))} agora: <b>{brl(offer.price)}</b>. Qualquer queda eu aviso.")
+    if offer.price < last - 0.005:
+        return Alert(offer, last, 1 - offer.price / last, f"último preço que eu vi: {brl(last)}", "alta",
+                     kind="seguido"), None
+    return None, None
+
+
+# ---------------------------------------------------------------- backup (estado/usuario.json)
+def export_state(db: DB) -> dict:
+    """Só o que VOCÊ configurou (desejos, seguidos, ignorados, mínimo). O histórico de preços não."""
+    return {
+        "desejos": [{"termos": t, "ate": p} for _, t, p in wishes(db)],
+        "seguindo": [{"url": u, "loja": s} for _, u, s, _, _ in follows(db)],
+        "ignorar": user_ignore(db),
+        "minimo": user_min(db),
+    }
+
+
+def save_state(db: DB, path: Path) -> bool:
+    """Grava o backup se mudou. Devolve True se escreveu."""
+    text = json.dumps(export_state(db), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return True
+
+
+def restore_state(db: DB, path: Path, now: datetime) -> bool:
+    """Banco novo (cache do Actions sumiu)? Recupera o que você tinha configurado. Roda 1x por banco."""
+    if db.get_meta("estado_restaurado"):
+        return False
+    db.set_meta("estado_restaurado", now.isoformat(timespec="seconds"))
+    if not path.exists() or wishes(db) or follows(db):
+        return False
+    st = json.loads(path.read_text(encoding="utf-8"))
+    for w in st.get("desejos", []):
+        add_wish(db, w["termos"], float(w["ate"]), now)
+    for f in st.get("seguindo", []):
+        db.con.execute("insert into follows(url, store, created) values(?,?,?)",
+                       (f["url"], f["loja"], now.isoformat(timespec="seconds")))
+    if st.get("ignorar"):
+        db.set_meta("user_ignorar", json.dumps(st["ignorar"], ensure_ascii=False))
+    if st.get("minimo") is not None:
+        db.set_meta("user_minimo", str(st["minimo"]))
+    db.commit()
+    return True
+
+
+# ---------------------------------------------------------------- /top
+def top_text(db: DB, today: date, acfg: dict) -> str:
+    from .detect import _excluded
+    rows = [r for r in db.top_drops(today, 60)
+            if not _excluded(r[2] or "", acfg.get("excluir_palavras", []), acfg.get("excluir_se_comecar_com", []))
+            and r[6] >= float(acfg.get("preco_minimo", 0))][:10]
+    if not rows:
+        return "Nada caiu de preço hoje (ainda) 😴"
+    out = ["📉 <b>Maiores quedas de hoje</b> (vs. o dia anterior)"]
+    for i, (key, store, title, url, _img, prev, now_p, drop) in enumerate(rows, 1):
+        out.append(f"{i}. <a href=\"{e(url)}\">{e((title or '')[:60])}</a>\n"
+                   f"   {e(loja(store))}: {brl(prev)} → <b>{brl(now_p)}</b> (-{drop:.0%})")
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------- /preco
 def price_lookup(db: DB, query: str, limit: int = 5) -> str:
     terms = normalize(query).split()
@@ -112,7 +261,7 @@ def price_lookup(db: DB, query: str, limit: int = 5) -> str:
 
 
 # ---------------------------------------------------------------- comandos
-def process_commands(db: DB, now: datetime) -> int:
+def process_commands(db: DB, now: datetime, ctx: dict | None = None) -> int:
     """Lê comandos novos do Telegram e responde. Devolve quantos processou."""
     if not os.environ.get("TELEGRAM_BOT_TOKEN") or not os.environ.get("TELEGRAM_CHAT_ID"):
         return 0
@@ -129,13 +278,17 @@ def process_commands(db: DB, now: datetime) -> int:
             continue  # não é você: ignora
         text = (msg.get("text") or "").strip()
         if text.startswith("/"):
-            send(handle(db, text, now))
+            reply = handle(db, text, now, ctx)
+            if reply:
+                send(reply)
             n += 1
     db.commit()
     return n
 
 
-def handle(db: DB, text: str, now: datetime) -> str:
+def handle(db: DB, text: str, now: datetime, ctx: dict | None = None) -> str | None:
+    """`ctx`: {"active": lojas ativas, "acfg": config de alerta} (vem do main)."""
+    ctx = ctx or {}
     cmd, _, arg = text.partition(" ")
     cmd = cmd.split("@")[0].lower()
     arg = arg.strip()
@@ -152,6 +305,16 @@ def handle(db: DB, text: str, now: datetime) -> str:
     if cmd == "/lista":
         ws = wishes(db)
         out = ["📝 <b>Seus desejos</b>"] + [f"#{i} \"{e(t)}\" até {brl(p)}" for i, t, p in ws] if ws else ["📝 Nenhum desejo ainda. Ex.: /desejo iphone 17 4000"]
+        fs = follows(db)
+        if fs:
+            out.append("\n👁️ <b>Seguindo</b>")
+            out += [f"#{i} {e((t or u)[:60])} ({e(loja(st))}{', ' + brl(lp) if lp else ', esperando a 1ª leitura'})"
+                    for i, u, st, t, lp in fs]
+        ign, mn = user_ignore(db), user_min(db)
+        if ign:
+            out.append("\n🙈 Ignorando: " + ", ".join(e(w) for w in ign))
+        if mn:
+            out.append(f"💸 Mínimo: {brl(mn)}")
         until = paused_until(db)
         if until and now < until:
             out.append(f"\n😴 Pausado até {until:%d/%m %H:%M}")
@@ -172,7 +335,42 @@ def handle(db: DB, text: str, now: datetime) -> str:
         db.set_meta("pausa_ate", "")
         return "🔔 Voltei! Alertas ligados."
     if cmd == "/preco":
-        return price_lookup(db, arg)
+        from .chart import send_price_chart
+        send(price_lookup(db, arg))           # texto primeiro, gráfico logo depois
+        send_price_chart(db, arg, now.date())
+        return None
+    if cmd == "/top":
+        return top_text(db, now.date(), ctx.get("acfg", {}))
+    if cmd == "/seguir":
+        return add_follow(db, arg, ctx.get("active", set(REGISTRY)), now)
+    if cmd == "/parar":
+        if not arg.lstrip("#").isdigit():
+            return "Manda assim: /parar 1  (o número tá no /lista)"
+        cur = db.con.execute("delete from follows where id=?", (int(arg.lstrip("#")),))
+        return "Parei de seguir 🫡" if cur.rowcount else "Não achei esse número. Confere no /lista"
+    if cmd in ("/ignorar", "/liberar"):
+        ign = user_ignore(db)
+        w = normalize(arg)
+        if not w:
+            return ("🙈 Ignorando: " + ", ".join(e(x) for x in ign)) if ign else "Não tô ignorando nada. Ex.: /ignorar soundbar"
+        if cmd == "/ignorar":
+            if w not in ign:
+                ign.append(w)
+            msg = f"🙈 Beleza, nada com \"{e(w)}\" no título vai me fazer apitar."
+        else:
+            if w not in ign:
+                return f"Eu nem tava ignorando \"{e(w)}\" 🤔"
+            ign.remove(w)
+            msg = f"✅ \"{e(w)}\" liberado de novo."
+        db.set_meta("user_ignorar", json.dumps(ign, ensure_ascii=False))
+        return msg
+    if cmd == "/minimo":
+        from .extract import parse_brl
+        v = parse_brl(arg) if arg.strip() not in ("0", "0,00") else 0.0
+        if v is None:
+            return "Manda assim: /minimo 300  (ou /minimo 0 pra desligar)"
+        db.set_meta("user_minimo", "" if v == 0 else str(v))
+        return "💸 Mínimo desligado, alerto qualquer preço." if v == 0 else f"💸 Só alerto produto de {brl(v)} pra cima."
     return AJUDA
 
 

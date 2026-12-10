@@ -35,7 +35,16 @@ create table if not exists daily(
 );
 create index if not exists idx_products_gtin on products(gtin);
 create table if not exists meta(k text primary key, v text);
+create table if not exists alerts_log(
+    ts text not null,
+    key text not null,
+    store text, title text, url text, image text,
+    price real, ref_price real, drop_pct real,
+    confidence text, kind text, reason text
+);
 """
+# colunas que chegaram depois (bancos antigos no cache do Actions ganham na hora)
+MIGRATIONS = {"products": [("image", "text"), ("seller", "text")]}
 
 
 class DB:
@@ -44,18 +53,25 @@ class DB:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(str(path))
         self.con.executescript(SCHEMA)
+        for table, cols in MIGRATIONS.items():
+            have = {r[1] for r in self.con.execute(f"pragma table_info({table})")}
+            for col, typ in cols:
+                if col not in have:
+                    self.con.execute(f"alter table {table} add column {col} {typ}")
 
     # ---------- escrita ----------
     def record(self, o: Offer, day: date, now: datetime) -> None:
         ts = now.isoformat(timespec="seconds")
         self.con.execute(
-            """insert into products(key, store, sku, title, url, gtin, first_seen, last_seen)
-               values(?,?,?,?,?,?,?,?)
+            """insert into products(key, store, sku, title, url, gtin, first_seen, last_seen, image, seller)
+               values(?,?,?,?,?,?,?,?,?,?)
                on conflict(key) do update set
                  title=excluded.title, url=excluded.url,
                  gtin=coalesce(excluded.gtin, products.gtin),
+                 image=coalesce(excluded.image, products.image),
+                 seller=coalesce(excluded.seller, products.seller),
                  last_seen=excluded.last_seen""",
-            (o.key, o.store, o.sku, o.title, o.url, o.gtin, ts, ts),
+            (o.key, o.store, o.sku, o.title, o.url, o.gtin, ts, ts, o.image, o.seller),
         )
         self.con.execute(
             """insert into daily(key, day, price_min, price_last, list_price, n)
@@ -74,10 +90,18 @@ class DB:
             (price, now.isoformat(timespec="seconds"), key),
         )
 
+    def log_alert(self, a, now: datetime) -> None:
+        o = a.offer
+        self.con.execute(
+            "insert into alerts_log values(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (now.isoformat(timespec="seconds"), o.key, o.store, o.title, o.url, o.image,
+             o.price, a.ref_price, a.drop, a.confidence, a.kind, a.reason))
+
     def prune(self, today: date, keep_days: int) -> None:
         cutoff = (today - timedelta(days=keep_days)).isoformat()
         self.con.execute("delete from daily where day < ?", (cutoff,))
         self.con.execute("delete from products where key not in (select distinct key from daily)")
+        self.con.execute("delete from alerts_log where ts < ?", (cutoff,))
 
     def commit(self) -> None:
         self.con.commit()
@@ -117,6 +141,21 @@ class DB:
         ).fetchone()
         n = self.con.execute("select count(*) from daily where key=?", (key,)).fetchone()[0]
         return lo, hi, n
+
+    def top_drops(self, today: date, limit: int = 10) -> list[tuple]:
+        """Maiores quedas: preço de hoje vs o último dia anterior em que o produto apareceu.
+
+        Devolve (key, store, title, url, image, antes, agora, queda)."""
+        rows = self.con.execute(
+            """select p.key, p.store, p.title, p.url, p.image,
+                      (select d2.price_last from daily d2 where d2.key = t.key and d2.day < t.day
+                       order by d2.day desc limit 1) as prev,
+                      t.price_last
+               from daily t join products p on p.key = t.key
+               where t.day = ?""", (today.isoformat(),)).fetchall()
+        out = [(*r[:5], r[5], r[6], 1 - r[6] / r[5]) for r in rows if r[5] and r[6] < r[5]]
+        out.sort(key=lambda r: -r[7])
+        return out[:limit]
 
     def last_alert(self, key: str) -> tuple[float | None, datetime | None]:
         row = self.con.execute(

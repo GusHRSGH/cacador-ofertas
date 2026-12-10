@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Caçador de Ofertas</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+</head>
+<body>
+<header class="top">
+  <div class="brand">🎯 <b>Caçador de Ofertas</b></div>
+  <div class="meta" id="meta">carregando…</div>
+</header>
+
+<main>
+  <section>
+    <div class="sec-head"><h2>📉 Maiores quedas de hoje</h2><span class="hint">preço de hoje vs. o dia anterior</span></div>
+    <div class="row-scroll" id="quedas"></div>
+  </section>
+
+  <section class="two">
+    <div>
+      <div class="sec-head"><h2>🚨 Alertas recentes</h2></div>
+      <ol class="alerts" id="alertas"></ol>
+    </div>
+    <div>
+      <div class="sec-head"><h2>🏪 Status das lojas</h2></div>
+      <ul class="status" id="status"></ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>🛒 Todos os produtos</h2><span class="hint" id="count"></span></div>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Buscar (ex.: rtx 4070, iphone 17 256)" autocomplete="off">
+      <select id="loja" aria-label="Loja"><option value="">Todas as lojas</option></select>
+      <input id="pmin" type="number" inputmode="numeric" placeholder="R$ mín" min="0" aria-label="Preço mínimo">
+      <input id="pmax" type="number" inputmode="numeric" placeholder="R$ máx" min="0" aria-label="Preço máximo">
+      <select id="ordem" aria-label="Ordenar">
+        <option value="desconto">Mais abaixo da mediana</option>
+        <option value="queda24">Maior queda em 24h</option>
+        <option value="menor">Menor preço</option>
+        <option value="maior">Maior preço</option>
+        <option value="nome">Nome (A-Z)</option>
+      </select>
+      <label class="chk"><input id="soqueda" type="checkbox"> só abaixo da mediana</label>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="more"><button id="mais" hidden>Mostrar mais</button></div>
+  </section>
+</main>
+
+<dialog id="modal">
+  <button class="x" id="fechar" aria-label="Fechar">✕</button>
+  <div id="detalhe"></div>
+</dialog>
+
+<footer>Feito pelo caçador (GitHub Actions). Preço à vista/Pix, como a loja mostra na listagem. Confere na loja antes de comprar.</footer>
+<script src="app.js"></script>
+</body>
+</html>
