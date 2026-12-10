@@ -75,3 +75,37 @@ class MarketIndex:
         """(título da Zoom, preço de mercado) se achar o MESMO produto; senão None."""
         cands = [c for c in self.by_sig.get(signature(title), []) if same_product(title, c[0])]
         return min(cands, key=lambda c: c[1]) if cands else None
+
+
+class PriceIndex:
+    """Preço atual de TODAS as lojas (últimos dias), pra perguntar:
+    "alguém vende o mesmo produto por um preço parecido com esse?"
+
+    Se sim, não é erro de preço, por mais "de" que a loja mostre. Casa pelo EAN
+    (quando tem) ou pelo título (mesma regra exigente do MarketIndex). Aqui
+    vale até item de uma loja só na Zoom: é um preço REAL que alguém cobra.
+    """
+
+    def __init__(self, db, today: date, days: int = 3):
+        since = (today - timedelta(days=days)).isoformat()
+        rows = db.con.execute(
+            """select p.store, p.title, p.gtin, d.price_last, max(d.day) from products p
+               join daily d on d.key = p.key where d.day >= ? group by p.key""", (since,)).fetchall()
+        self.by_sig: dict[frozenset, list[tuple[str, str, float]]] = {}
+        self.by_gtin: dict[str, list[tuple[str, str, float]]] = {}
+        for store, title, gtin, price, _ in rows:
+            if not title or not price:
+                continue
+            rec = (store, title, price)
+            self.by_sig.setdefault(signature(title), []).append(rec)
+            if gtin:
+                self.by_gtin.setdefault(gtin, []).append(rec)
+
+    def __len__(self):
+        return sum(len(v) for v in self.by_sig.values())
+
+    def cheapest_other(self, title: str, gtin: str | None, store: str) -> tuple[str, str, float] | None:
+        """(loja, título, preço) mais barato do MESMO produto em OUTRA loja; senão None."""
+        cands = [r for r in self.by_gtin.get(gtin, []) if r[0] != store] if gtin else []
+        cands += [r for r in self.by_sig.get(signature(title), []) if r[0] != store and same_product(title, r[1])]
+        return min(cands, key=lambda r: r[2]) if cands else None

@@ -25,6 +25,21 @@ precisa bater pelo menos pela metade. "iPhone 17 Pro 256GB" nunca casa com
 Queda de 95%+ vem marcada como "conferir": às vezes é erro de verdade, às
 vezes é o robô que leu o número errado.
 
+**Validação do "de" inflado.** Na Americanas 98% dos produtos têm um "de", com
+desconto mediano de 32%: é marketing, não referência. Medido em 8 mil produtos
+reais, TODO desconto de 75%+ só pelo "de" era capa, película, mouse de R$ 40 ou
+jogo velho. Então o sinal "só o de" agora exige:
+1. produto de R$ 300 pra cima (`sem_historico_preco_minimo`);
+2. desconto acima do **hábito da loja** (percentil 99 do "de" naquela loja, na
+   rodada) + 10 pontos: na KaBuM, que mostra até 73%, precisa de 83%+;
+3. **trava de realidade**: se qualquer outra loja (ou a Zoom) vende o mesmo
+   produto por um preço parecido, não é erro. Vale pra todos os sinais menos o
+   histórico da própria loja.
+
+Resultado no replay: 6 alertas lixo → 0. Erro de 70% injetado em 200 produtos
+caros: o bot pega 181 quando o produto já tem histórico (o normal), e 44 quando
+é a primeira vez que vê o produto (aí só tem o "de" pra comparar).
+
 Por que a loja **mais barata** e não a média: uma loja sozinha cobrando o
 triplo (a Colombo vendia uma cadeira de R$ 787 por R$ 2.399,99) fazia produto
 normal parecer erro. Erro de preço é estar muito abaixo de quem vende mais

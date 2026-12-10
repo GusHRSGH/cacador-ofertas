@@ -18,11 +18,11 @@ from zoneinfo import ZoneInfo
 import yaml
 
 from .db import DB
-from .detect import detect
+from .detect import detect, habito_de
 from .extract import offers_from_json_ld
 from .http import Blocked, Http, looks_blocked
 from . import bot
-from .match import MarketIndex
+from .match import MarketIndex, PriceIndex
 from .models import Offer
 from .notify import format_alert, format_digest, format_wish_digest, is_loud, normalize, send, send_alert
 from .stores import REGISTRY, Store, build_stores
@@ -226,7 +226,12 @@ def main(argv: list[str] | None = None) -> int:
     # Preço de mercado (Zoom) por título. Montado ANTES de gravar a rodada de
     # hoje, com os últimos 3 dias: suficiente e não depende da ordem das lojas.
     market = MarketIndex(db, today)
-    print(f"[mercado] {len(market)} preços da Zoom pra comparar por título")
+    prices = PriceIndex(db, today)
+    print(f"[mercado] {len(market)} preços da Zoom pra comparar por título, {len(prices)} de todas as lojas pra trava")
+    habitos = habito_de(o for _, offers, err in results if offers for o in offers)
+    acfg = {**acfg, "_habito_de": habitos}
+    print("[de] desconto que cada loja costuma mostrar (p99): "
+          + ", ".join(f"{k} {v:.0%}" for k, v in sorted(habitos.items())))
     by_url = {}
 
     for store, offers, err in results:
@@ -242,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             seen.add(o.key)
             by_url[bot.url_id(o.url)] = o
-            a = detect(db, o, acfg, today, now, market=market)
+            a = detect(db, o, acfg, today, now, market=market, prices=prices)
             if a is None and not paused:
                 a = bot.match_wishes(db, o, today, now, acfg)
             if a:

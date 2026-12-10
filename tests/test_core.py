@@ -258,3 +258,33 @@ def test_zoom_com_uma_loja_so_nao_e_referencia():
     assert len(mk) == 0
     assert detect(db, offer(2429.91, store="carrefour", title="Smartphone Xiaomi Redmi Note 17 Pro 5G 256GB 8GB RAM Preto"),
                   CFG, TODAY, NOW, market=mk) is None
+
+
+def test_de_inflado_validacao():
+    """'De' é o sinal mais mentiroso: produto barato e desconto dentro do hábito da loja não apitam."""
+    from cacador.detect import habito_de
+    from cacador.match import PriceIndex
+    cfg = dict(CFG, desconto_sem_historico=0.75, sem_historico_preco_minimo=300, margem_habito_de=0.10)
+    db = DB(":memory:")
+    # headset de R$ 59 "de" R$ 333 (caso real da KaBuM): barato demais pro sinal fraco
+    assert detect(db, offer(59.99, sku="h", list_price=333.32, title="Headset Gamer Rise Mode"), cfg, TODAY, NOW) is None
+    # loja que mostra ~78% de desconto no "de" o tempo todo: 80% não é anormal lá
+    loja = [offer(100, sku=str(i), store="kabum", list_price=455) for i in range(40)]
+    cfg2 = dict(cfg, _habito_de=habito_de(loja))
+    assert cfg2["_habito_de"]["kabum"] > 0.75
+    assert detect(db, offer(2000, sku="n", list_price=10000, title="Notebook Gamer X 16GB 512GB"), cfg2, TODAY, NOW) is None
+    # loja que normalmente mostra 30%: 80% abaixo do "de" é anormal de verdade
+    cfg3 = dict(cfg, _habito_de={"kabum": 0.30})
+    a = detect(db, offer(2000, sku="n", list_price=10000, title="Notebook Gamer X 16GB 512GB"), cfg3, TODAY, NOW)
+    assert a and a.confidence == "baixa"
+
+
+def test_alguem_vende_parecido_entao_nao_e_erro():
+    from cacador.match import PriceIndex
+    cfg = dict(CFG, desconto_sem_historico=0.75, sem_historico_preco_minimo=300, _habito_de={"americanas": 0.30})
+    db = DB(":memory:")
+    db.record(offer(2100, sku="k", store="kabum", title="Notebook Acer Aspire Go 15 i5 8GB 512GB"), TODAY, NOW)
+    pi = PriceIndex(db, TODAY)
+    o = offer(1999, sku="a", store="americanas", list_price=9999, title="Notebook Acer Aspire Go 15 i5 8GB 512GB Prata")
+    assert detect(db, o, cfg, TODAY, NOW) is not None                 # sem a trava: "de" de 9.999 apitaria
+    assert detect(db, o, cfg, TODAY, NOW, prices=pi) is None          # a KaBuM vende por 2.100: não é erro

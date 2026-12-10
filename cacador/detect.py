@@ -30,8 +30,20 @@ def _excluded(title: str, words: list[str], prefixes: list[str] = ()) -> bool:
     return any(re.match(rf"(?:kit\s+(?:com\s+)?\d*\s*)?{re.escape(normalize(p))}s?\b", t) for p in prefixes)
 
 
-def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None) -> Alert | None:
-    """`market`: MarketIndex (preços da Zoom) pra comparar por título; opcional."""
+def habito_de(offers) -> dict[str, float]:
+    """Quanto desconto no "de" cada loja costuma mostrar: percentil 99 da rodada.
+    Loja com menos de 30 produtos com "de" fica de fora (amostra pequena)."""
+    from statistics import quantiles
+    by: dict[str, list[float]] = {}
+    for o in offers:
+        if o.list_price and o.list_price > o.price:
+            by.setdefault(o.store, []).append(1 - o.price / o.list_price)
+    return {s: quantiles(v, n=100)[98] for s, v in by.items() if len(v) >= 30}
+
+
+def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None, prices=None) -> Alert | None:
+    """`market`: MarketIndex (preços da Zoom) pra comparar por título; opcional.
+    `prices`: PriceIndex (todas as lojas) pra vetar o que alguém vende por preço parecido; opcional."""
     th = float(cfg.get("desconto_minimo", 0.5))
     if o.price < float(cfg.get("preco_minimo", 0)):
         return None
@@ -76,21 +88,33 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None)
                 candidates.append(Alert(o, zprice, drop, f"menor preço do mercado na Zoom ({ztitle[:60]})", "média",
                                         others=[("zoom", zprice)]))
 
-    # Trava de mercado: se a Zoom conhece o produto e o preço NÃO está bem abaixo
-    # do menor preço de lá, os sinais fracos (outras lojas, "de") são descartados.
+    # TRAVA DE REALIDADE: erro de preço tem que estar muito abaixo de TODO MUNDO
+    # que vende o mesmo produto. Se a Zoom (com 2+ lojas) ou QUALQUER outra loja
+    # vende por um preço parecido, os sinais fracos (outras lojas, Zoom, "de")
+    # caem. Só o histórico da própria loja passa por cima disso.
+    market_says_normal = False
     zoom_hit = market.find(o.title) if market is not None and o.store != "zoom" else None
     if zoom_hit and 1 - o.price / zoom_hit[1] < th:
-        candidates = [a for a in candidates if a.reason.startswith("mediana")]
         market_says_normal = True
-    else:
-        market_says_normal = False
+    other = prices.cheapest_other(o.title, o.gtin, o.store) if prices is not None else None
+    if other and 1 - o.price / other[2] < th:
+        market_says_normal = True
+    if market_says_normal:
+        candidates = [a for a in candidates if a.reason.startswith("mediana")]
 
-    # 3) sem histórico: só o "de" da loja
-    if not has_history and not candidates and not market_says_normal and o.list_price and o.list_price > o.price:
-        th_nh = float(cfg.get("desconto_sem_historico", 0.75))
+    # 3) sem histórico: só o "de" da loja. É o sinal mais mentiroso (na
+    #    Americanas 98% dos produtos têm "de", com desconto mediano de 32%), então:
+    #    - produto barato não entra (todo 75%+ medido era capa, película, mouse de R$ 40);
+    #    - o desconto tem que passar BEM do que essa loja costuma mostrar
+    #      (`_habito_de`: percentil 99 do desconto do "de" na loja, na rodada).
+    if (not has_history and not candidates and not market_says_normal and o.list_price and o.list_price > o.price
+            and o.price >= float(cfg.get("sem_historico_preco_minimo", 300))):
+        habito = (cfg.get("_habito_de") or {}).get(o.store, 0.0)
+        th_nh = max(float(cfg.get("desconto_sem_historico", 0.75)), habito + float(cfg.get("margem_habito_de", 0.10)))
         drop = 1 - o.price / o.list_price
         if drop >= th_nh:
-            candidates.append(Alert(o, o.list_price, drop, "só o preço 'de' da loja (sem histórico ainda)", "baixa"))
+            candidates.append(Alert(o, o.list_price, drop, "só o preço 'de' da loja (sem histórico ainda)", "baixa",
+                                    extras=[f"essa loja costuma mostrar até {habito:.0%} de desconto no 'de'"] if habito else []))
 
     # 4) PROMOÇÃO BOA (não é erro): menor preço da janela e 25%+ abaixo da mediana
     if not candidates and has_history:
