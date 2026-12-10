@@ -20,7 +20,11 @@ alerta:
     - open box
 
 coleta:
-  paginas_por_url: 2
+  paginas_por_url: 2              # páginas "quentes" (mais buscados), lidas TODA rodada
+  # + páginas fundas em rodízio por rodada (só lojas que informam o total, hoje a KaBuM).
+  # KaBuM tem ~440 páginas: com 10/rodada e 24 rodadas/dia, varre tudo a cada ~2 dias.
+  # Cuidado com o custo: rodada acima de 2 min estoura os 2.000 min/mês grátis do repo privado.
+  paginas_rotativas_por_rodada: 10
   pausa_segundos: [2.0, 5.0]     # pausa aleatória entre requisições (seja educado com os sites)
   timeout: 25
   reter_dias: 45                 # histórico mais velho que isso é apagado

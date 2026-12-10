@@ -43,6 +43,10 @@ class Store:
     def url_from(self, d: dict) -> str | None:
         return None
 
+    def total_pages(self, html: str) -> int | None:
+        """Quantas páginas a listagem tem (usado na rotação). None = não sabe."""
+        return None
+
     def parse_specific(self, html: str, page_url: str) -> list[dict]:
         return []
 
@@ -150,7 +154,7 @@ class KaBuM(Store):
         return add_query(url, page_number=page, page_size=100)
 
     @staticmethod
-    def _catalog_items(html: str) -> list[dict] | None:
+    def _catalog(html: str) -> dict | None:
         import json
         from .extract import iter_embedded_json
         for blob in iter_embedded_json(html):
@@ -158,12 +162,23 @@ class KaBuM(Store):
                 data = blob["props"]["pageProps"]["data"]
                 if isinstance(data, str):
                     data = json.loads(data)
-                items = data["catalogServer"]["data"]
+                cat = data["catalogServer"]
             except (KeyError, TypeError, ValueError):
                 continue
-            if isinstance(items, list):
-                return items
+            if isinstance(cat, dict):
+                return cat
         return None
+
+    @classmethod
+    def _catalog_items(cls, html: str) -> list[dict] | None:
+        items = (cls._catalog(html) or {}).get("data")
+        return items if isinstance(items, list) else None
+
+    def total_pages(self, html):
+        try:
+            return int((self._catalog(html) or {})["pagination"]["total"])
+        except (KeyError, TypeError, ValueError):
+            return None
 
     def parse_specific(self, html, page_url):
         import time
