@@ -69,7 +69,9 @@ def test_promo_needs_new_low():
 def test_market_price_by_title():
     from cacador.match import MarketIndex
     db = DB(":memory:")
-    db.record(offer(5699, store="zoom", sku="z1", title="iPhone 17 256GB"), TODAY, NOW)
+    z = offer(5699, store="zoom", sku="z1", title="iPhone 17 256GB")
+    z.n_lojas = 6
+    db.record(z, TODAY, NOW)
     mk = MarketIndex(db, TODAY)
     a = detect(db, offer(2499, store="fastshop", title="Apple iPhone 17 256GB Preto"), CFG, TODAY, NOW, market=mk)
     assert a and a.confidence == "média" and "Zoom" in a.reason and a.ref_price == 5699
@@ -241,3 +243,18 @@ def test_zoom_trava_o_de_inflado():
     o = offer(780, sku="a", store="americanas", list_price=4000)
     assert detect(db, o, CFG, TODAY, NOW) is not None            # sem a Zoom: "de" inflado passaria
     assert detect(db, o, CFG, TODAY, NOW, market=FakeMarket()) is None
+
+
+def test_zoom_com_uma_loja_so_nao_e_referencia():
+    """Caso real: Redmi Note 17 Pro a R$ 2.429 vs "mercado" R$ 4.999 de um vendedor só na Zoom."""
+    from cacador.match import MarketIndex
+    db = DB(":memory:")
+    t = "Smartphone Xiaomi Redmi Note 17 Pro 5G 256GB 8GB RAM Azul"
+    for n, sku in ((1, "z1"), (None, "z2")):
+        z = offer(4999.99, store="zoom", sku=sku, title=t)
+        z.n_lojas = n
+        db.record(z, TODAY, NOW)
+    mk = MarketIndex(db, TODAY)
+    assert len(mk) == 0
+    assert detect(db, offer(2429.91, store="carrefour", title="Smartphone Xiaomi Redmi Note 17 Pro 5G 256GB 8GB RAM Preto"),
+                  CFG, TODAY, NOW, market=mk) is None

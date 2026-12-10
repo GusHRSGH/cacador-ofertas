@@ -366,7 +366,8 @@ class Zoom(Store):
             out.append(dict(store=self.name, sku=str(x.get("objectId") or url), title=title.strip(),
                             price=price, url=urljoin(self.base, url),
                             image=x.get("image") if isinstance(x.get("image"), str) else None,
-                            seller=best.get("merchantName") or x.get("merchantName")))
+                            seller=best.get("merchantName") or x.get("merchantName"),
+                            n_lojas=int(x["storeCount"]) if str(x.get("storeCount") or "").isdigit() else None))
         return out
 
 

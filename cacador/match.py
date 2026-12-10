@@ -54,11 +54,15 @@ def same_product(a: str, b: str) -> bool:
 class MarketIndex:
     """Preços da Zoom dos últimos dias, indexados pela assinatura do título."""
 
-    def __init__(self, db, today: date, days: int = 3, store: str = "zoom"):
+    def __init__(self, db, today: date, days: int = 3, store: str = "zoom", min_lojas: int = 2):
+        # Só produto que a Zoom acha em 2+ lojas: com 1 loja só, o "menor preço
+        # do mercado" é o preço de um vendedor qualquer (já veio Redmi de R$ 2.400
+        # "valendo" R$ 4.999 assim). Item sem essa informação também fica de fora.
         since = (today - timedelta(days=days)).isoformat()
         rows = db.con.execute(
             """select p.title, d.price_last, max(d.day) from products p join daily d on d.key = p.key
-               where p.store=? and d.day >= ? group by p.key""", (store, since)).fetchall()
+               where p.store=? and d.day >= ? and coalesce(p.n_lojas, 0) >= ? group by p.key""",
+            (store, since, min_lojas)).fetchall()
         self.by_sig: dict[frozenset, list[tuple[str, float]]] = {}
         for title, price, _ in rows:
             if title and price:

@@ -44,7 +44,7 @@ create table if not exists alerts_log(
 );
 """
 # colunas que chegaram depois (bancos antigos no cache do Actions ganham na hora)
-MIGRATIONS = {"products": [("image", "text"), ("seller", "text")]}
+MIGRATIONS = {"products": [("image", "text"), ("seller", "text"), ("n_lojas", "integer")]}
 
 
 class DB:
@@ -63,15 +63,16 @@ class DB:
     def record(self, o: Offer, day: date, now: datetime) -> None:
         ts = now.isoformat(timespec="seconds")
         self.con.execute(
-            """insert into products(key, store, sku, title, url, gtin, first_seen, last_seen, image, seller)
-               values(?,?,?,?,?,?,?,?,?,?)
+            """insert into products(key, store, sku, title, url, gtin, first_seen, last_seen, image, seller, n_lojas)
+               values(?,?,?,?,?,?,?,?,?,?,?)
                on conflict(key) do update set
                  title=excluded.title, url=excluded.url,
                  gtin=coalesce(excluded.gtin, products.gtin),
                  image=coalesce(excluded.image, products.image),
                  seller=coalesce(excluded.seller, products.seller),
+                 n_lojas=excluded.n_lojas,
                  last_seen=excluded.last_seen""",
-            (o.key, o.store, o.sku, o.title, o.url, o.gtin, ts, ts, o.image, o.seller),
+            (o.key, o.store, o.sku, o.title, o.url, o.gtin, ts, ts, o.image, o.seller, o.n_lojas),
         )
         self.con.execute(
             """insert into daily(key, day, price_min, price_last, list_price, n)

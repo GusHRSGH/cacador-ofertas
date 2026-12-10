@@ -14,6 +14,7 @@ class Offer:
     gtin: str | None = None          # EAN, usado pra comparar entre lojas
     image: str | None = None
     seller: str | None = None        # quem vende (a própria loja ou um parceiro de marketplace)
+    n_lojas: int | None = None       # só Zoom: em quantas lojas o produto aparece
 
     @property
     def key(self) -> str:
