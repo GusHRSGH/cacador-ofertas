@@ -245,17 +245,19 @@ def check_follow(db: DB, fid: int, url: str, store: str, title: str | None, last
 
 # ---------------------------------------------------------------- backup (estado/usuario.json)
 def export_state(db: DB) -> dict:
-    """Só o que VOCÊ configurou (desejos, seguidos, ignorados, mínimo). O histórico de preços não."""
+    """Só o que VOCÊ configurou (desejos, seguidos, ignorados, mínimo, pausa). O histórico de preços não.
+    Leva os números (#id) junto, pra /remover 2 ser o mesmo desejo no PC e no GitHub."""
     return {
-        "desejos": [{"termos": t, "ate": p} for _, t, p in wishes(db)],
-        "seguindo": [{"url": u, "loja": s} for _, u, s, _, _ in follows(db)],
+        "desejos": [{"id": i, "termos": t, "ate": p} for i, t, p in wishes(db)],
+        "seguindo": [{"id": i, "url": u, "loja": s} for i, u, s, _, _ in follows(db)],
         "ignorar": user_ignore(db),
         "minimo": user_min(db),
+        "pausa_ate": db.get_meta("pausa_ate") or None,
     }
 
 
 def save_state(db: DB, path: Path) -> bool:
-    """Grava o backup se mudou. Devolve True se escreveu."""
+    """Grava o estado se mudou. Devolve True se escreveu."""
     text = json.dumps(export_state(db), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return False
@@ -264,25 +266,46 @@ def save_state(db: DB, path: Path) -> bool:
     return True
 
 
-def restore_state(db: DB, path: Path, now: datetime) -> bool:
-    """Banco novo (cache do Actions sumiu)? Recupera o que você tinha configurado. Roda 1x por banco."""
-    if db.get_meta("estado_restaurado"):
-        return False
-    db.set_meta("estado_restaurado", now.isoformat(timespec="seconds"))
-    if not path.exists() or wishes(db) or follows(db):
+def sync_state(db: DB, path: Path, now: datetime) -> bool:
+    """Deixa o banco IGUAL ao estado/usuario.json (a fonte da verdade).
+
+    O arquivo pode ter sido mudado por outro lugar (o ouvinte no seu PC, ou uma
+    rodada anterior). Roda no começo de toda rodada. O que é só do banco (último
+    preço de um seguido, anti-repetição de alerta) é mantido."""
+    if not path.exists():
         return False
     st = json.loads(path.read_text(encoding="utf-8"))
-    for w in st.get("desejos", []):
-        add_wish(db, w["termos"], float(w["ate"]), now)
-    for f in st.get("seguindo", []):
-        db.con.execute("insert into follows(url, store, created) values(?,?,?)",
-                       (f["url"], f["loja"], now.isoformat(timespec="seconds")))
-    if st.get("ignorar"):
-        db.set_meta("user_ignorar", json.dumps(st["ignorar"], ensure_ascii=False))
-    if st.get("minimo") is not None:
-        db.set_meta("user_minimo", str(st["minimo"]))
+    ts = now.isoformat(timespec="seconds")
+    changed = False
+    have = {i: (t, p) for i, t, p in wishes(db)}
+    ds = st.get("desejos", [])
+    # formato antigo (sem número): numera pela ordem, 1, 2, 3...
+    want = {(w.get("id") if all("id" in x for x in ds) else n): (w["termos"], float(w["ate"]))
+            for n, w in enumerate(ds, 1)}
+    if have != want:
+        db.con.execute("delete from wishes")
+        for wid, (t, p) in want.items():
+            db.con.execute("insert into wishes(id, terms, max_price, created) values(?,?,?,?)", (wid, t, p, ts))
+        changed = True
+    fhave = {i: (u, s) for i, u, s, _, _ in follows(db)}
+    fs = st.get("seguindo", [])
+    fwant = {(f.get("id") if all("id" in x for x in fs) else n): (f["url"], f["loja"]) for n, f in enumerate(fs, 1)}
+    if fhave != fwant:
+        for fid, (u, s_) in fhave.items():
+            if fwant.get(fid) != (u, s_):
+                db.con.execute("delete from follows where id=?", (fid,))
+        for fid, (u, s_) in fwant.items():
+            if fhave.get(fid) != (u, s_):
+                db.con.execute("insert into follows(id, url, store, created) values(?,?,?,?)", (fid, u, s_, ts))
+        changed = True
+    for k, v in (("user_ignorar", json.dumps(st.get("ignorar") or [], ensure_ascii=False)),
+                 ("user_minimo", "" if st.get("minimo") is None else str(st["minimo"])),
+                 ("pausa_ate", st.get("pausa_ate") or "")):
+        if (db.get_meta(k) or "") != v and not (k == "user_ignorar" and v == "[]" and not db.get_meta(k)):
+            db.set_meta(k, v)
+            changed = True
     db.commit()
-    return True
+    return changed
 
 
 # ---------------------------------------------------------------- /top

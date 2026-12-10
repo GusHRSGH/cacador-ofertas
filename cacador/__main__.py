@@ -187,8 +187,8 @@ def main(argv: list[str] | None = None) -> int:
     db = DB(args.db)
     bot.ensure_schema(db)
     state_path = Path(args.estado)
-    if bot.restore_state(db, state_path, now):
-        print(f"[estado] banco novo: restaurei desejos/seguidos de {state_path}")
+    if bot.sync_state(db, state_path, now):
+        print(f"[estado] desejos/seguidos/config sincronizados de {state_path}")
     active = {n for n, sc in (cfg.get("lojas") or {}).items() if sc.get("ativo", True)}
     if not args.dry_run:
         if bot.sync_menu(db):

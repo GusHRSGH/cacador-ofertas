@@ -88,16 +88,42 @@ def test_backup_e_restauracao(tmp_path):
     path = tmp_path / "estado" / "usuario.json"
     db = mkdb()
     bot.handle(db, "/desejo ps5 slim 2500", NOW)
+    bot.handle(db, "/desejo rtx 4070 3000", NOW)
+    bot.handle(db, "/remover 1", NOW)
     bot.add_follow(db, "https://www.kabum.com.br/produto/1/x", {"kabum"}, NOW)
     bot.handle(db, "/ignorar soundbar", NOW)
+    bot.handle(db, "/pausar 2h", NOW)
     assert bot.save_state(db, path) and not bot.save_state(db, path)   # 2ª vez não muda nada
     st = json.loads(path.read_text())
-    assert st["desejos"] == [{"termos": "ps5 slim", "ate": 2500.0}] and st["ignorar"] == ["soundbar"]
+    assert st["desejos"] == [{"id": 2, "termos": "rtx 4070", "ate": 3000.0}] and st["ignorar"] == ["soundbar"]
 
     novo = mkdb()                      # cache do Actions sumiu
-    assert bot.restore_state(novo, path, NOW)
-    assert bot.wishes(novo)[0][1] == "ps5 slim" and len(bot.follows(novo)) == 1
-    assert not bot.restore_state(novo, path, NOW)   # só 1x
+    assert bot.sync_state(novo, path, NOW)
+    assert bot.wishes(novo) == [(2, "rtx 4070", 3000.0)]          # mesmo número #2
+    assert len(bot.follows(novo)) == 1 and bot.is_paused(novo, NOW)
+    assert not bot.sync_state(novo, path, NOW)                     # já igual: nada muda
+
+
+def test_sync_segue_o_arquivo_e_mantem_ultimo_preco(tmp_path):
+    """O ouvinte do PC mudou o arquivo: a rodada do GitHub passa a valer o arquivo."""
+    path = tmp_path / "usuario.json"
+    db = mkdb()
+    bot.add_follow(db, "https://www.kabum.com.br/produto/1/x", {"kabum"}, NOW)
+    db.con.execute("update follows set last_price=999")
+    bot.save_state(db, path)
+    pc = mkdb()
+    bot.sync_state(pc, path, NOW)
+    bot.handle(pc, "/desejo iphone 17 4000", NOW)
+    bot.handle(pc, "/minimo 300", NOW)
+    bot.save_state(pc, path)
+    assert bot.sync_state(db, path, NOW)
+    assert bot.wishes(db)[0][1] == "iphone 17" and bot.user_min(db) == 300
+    assert bot.follows(db)[0][4] == 999                             # último preço continua
+    bot.handle(pc, "/remover 1", NOW)
+    bot.handle(pc, "/parar 1", NOW)
+    bot.save_state(pc, path)
+    bot.sync_state(db, path, NOW)
+    assert bot.wishes(db) == [] and bot.follows(db) == []
 
 
 def test_migracao_banco_antigo(tmp_path):
@@ -131,3 +157,13 @@ def test_painel_exporta(tmp_path):
     resumo = json.loads((tmp_path / "dados" / "resumo.json").read_text())
     assert resumo["alertas"][0]["preco"] == 800 and resumo["quedas"][0]["queda"] > .3
     assert (tmp_path / "index.html").exists() and (tmp_path / "app.js").exists()
+
+
+def test_sync_formato_antigo_sem_numero(tmp_path):
+    path = tmp_path / "usuario.json"
+    path.write_text(json.dumps({"desejos": [{"ate": 2500.0, "termos": "ps5"}, {"ate": 2500.0, "termos": "ps5"},
+                                            {"ate": 2500.0, "termos": "console video game ps5"}],
+                                "ignorar": [], "minimo": None, "seguindo": []}))
+    db = mkdb()
+    bot.sync_state(db, path, NOW)
+    assert [w[0] for w in bot.wishes(db)] == [1, 2, 3]

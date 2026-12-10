@@ -2,7 +2,9 @@
 # Os valores de desconto são frações: 0.50 = 50%
 
 telegram:
-  chat_id: 7816034520   # não é segredo. O TOKEN fica só no secret TELEGRAM_BOT_TOKEN do GitHub
+  chat_id: 7816034520   # não é segredo. O TOKEN fica só no secret do GitHub e no .env do seu PC
+  # o ouvinte do PC lê /preco e /top daqui (o painel do GitHub Pages)
+  painel_url: https://gushrsgh.github.io/cacador-ofertas/
 
 # Produtos com essas palavras no título ganham destaque 🔥 e vêm primeiro.
 # (comparação sem acento e sem maiúscula)

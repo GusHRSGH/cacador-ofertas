@@ -117,7 +117,7 @@ seguido. Os de confiança baixa (só o "de" da loja) chegam **juntos numa mensag
 só**, sem foto e sem som. A promo boa 💡 chega com foto, mas sem som.
 
 Comandos (lidos no começo de cada rodada, então a resposta demora até ~30 min).
-Colinha separada: [COMANDOS.md](COMANDOS.md).
+Colinha separada: [COMANDOS.md](COMANDOS.md). Quer resposta **na hora**? Liga o ouvinte no PC: [OUVINTE.md](OUVINTE.md).
 
 | Comando | O que faz |
 |---|---|

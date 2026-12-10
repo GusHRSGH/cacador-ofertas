@@ -6,6 +6,8 @@ qualquer outra pessoa é ignorado.
 
 Esses comandos também aparecem no menu do Telegram quando você digita `/`.
 
+Com o **ouvinte** ligado no seu PC a resposta chega na hora: veja [OUVINTE.md](OUVINTE.md).
+
 ## Lista de desejos
 | Comando | O que faz |
 |---|---|
