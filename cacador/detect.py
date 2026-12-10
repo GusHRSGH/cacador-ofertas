@@ -49,15 +49,22 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None)
         if drop >= th:
             candidates.append(Alert(o, ref, drop, f"mediana de {len(hist)} dias nessa loja", "alta"))
 
-    # 2) outras lojas (precisa de EAN)
-    if o.gtin:
+    # 2) outras lojas (precisa de EAN). Regras duras, porque UMA loja cara
+    #    (ex.: marketplace cobrando o triplo) fazia produto normal parecer erro:
+    #    - precisa de 2+ outras lojas;
+    #    - a referência é a MAIS BARATA delas (erro é estar muito abaixo de
+    #      quem vende mais barato, não da média);
+    #    - se o histórico da própria loja diz que o preço é normal, ele manda.
+    own_says_normal = has_history and 1 - o.price / median(hist) < th
+    if o.gtin and not own_says_normal:
         others = db.other_store_prices(o.gtin, o.store, today)
-        if others:
-            ref = median(p for _, p in others)
+        if len({s for s, _ in others}) >= 2:
+            ref = min(p for _, p in others)
             drop = 1 - o.price / ref
             if drop >= th:
                 lojas = ", ".join(sorted({s for s, _ in others}))
-                candidates.append(Alert(o, ref, drop, f"preço nas outras lojas ({lojas})", "alta" if len(others) > 1 else "média"))
+                candidates.append(Alert(o, ref, drop, f"mais barato nas outras lojas ({lojas})",
+                                        "alta" if len(others) >= 3 else "média"))
 
     # 2b) preço de mercado na Zoom, casando pelo título (quando não tem EAN)
     if market is not None and o.store != "zoom" and not candidates:
@@ -69,8 +76,17 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None)
                 candidates.append(Alert(o, zprice, drop, f"menor preço do mercado na Zoom ({ztitle[:60]})", "média",
                                         others=[("zoom", zprice)]))
 
+    # Trava de mercado: se a Zoom conhece o produto e o preço NÃO está bem abaixo
+    # do menor preço de lá, os sinais fracos (outras lojas, "de") são descartados.
+    zoom_hit = market.find(o.title) if market is not None and o.store != "zoom" else None
+    if zoom_hit and 1 - o.price / zoom_hit[1] < th:
+        candidates = [a for a in candidates if a.reason.startswith("mediana")]
+        market_says_normal = True
+    else:
+        market_says_normal = False
+
     # 3) sem histórico: só o "de" da loja
-    if not has_history and not candidates and o.list_price and o.list_price > o.price:
+    if not has_history and not candidates and not market_says_normal and o.list_price and o.list_price > o.price:
         th_nh = float(cfg.get("desconto_sem_historico", 0.75))
         drop = 1 - o.price / o.list_price
         if drop >= th_nh:

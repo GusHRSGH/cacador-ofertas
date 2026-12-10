@@ -205,3 +205,39 @@ def test_exclusion_whole_word_and_prefix(title, excluded):
     from cacador.detect import _excluded
     cfg = yaml.safe_load(open("config.yaml", encoding="utf-8"))["alerta"]
     assert _excluded(title, cfg["excluir_palavras"], cfg["excluir_se_comecar_com"]) is excluded
+
+
+def test_uma_loja_cara_nao_vira_erro():
+    """Caso real: cadeira a R$ 787 na Americanas, R$ 2.399,99 na Colombo (marketplace caro)."""
+    db = DB(":memory:")
+    db.record(offer(2399.99, sku="c", store="colombo", gtin="790"), TODAY, NOW)
+    assert detect(db, offer(787.82, sku="a", store="americanas", gtin="790"), CFG, TODAY, NOW) is None
+
+
+def test_outras_lojas_usa_a_mais_barata():
+    db = DB(":memory:")
+    db.record(offer(2399.99, sku="c", store="colombo", gtin="790"), TODAY, NOW)
+    db.record(offer(899.99, sku="k", store="kabum", gtin="790"), TODAY, NOW)
+    assert detect(db, offer(787.82, sku="a", store="americanas", gtin="790"), CFG, TODAY, NOW) is None
+    a = detect(db, offer(399, sku="b", store="americanas", gtin="790"), CFG, TODAY, NOW)
+    assert a and a.ref_price == 899.99
+
+
+def test_historico_proprio_manda_mais_que_outras_lojas():
+    db = DB(":memory:")
+    for i in (1, 2, 3):
+        d = TODAY - timedelta(days=i)
+        db.record(offer(800, sku="a", store="americanas", gtin="790"), d, NOW - timedelta(days=i))
+    for s in ("colombo", "havan"):
+        db.record(offer(2400, sku=s, store=s, gtin="790"), TODAY, NOW)
+    assert detect(db, offer(790, sku="a", store="americanas", gtin="790"), CFG, TODAY, NOW) is None
+
+
+def test_zoom_trava_o_de_inflado():
+    class FakeMarket:
+        def find(self, title):
+            return ("Cadeira X 2 0", 750.0)
+    db = DB(":memory:")
+    o = offer(780, sku="a", store="americanas", list_price=4000)
+    assert detect(db, o, CFG, TODAY, NOW) is not None            # sem a Zoom: "de" inflado passaria
+    assert detect(db, o, CFG, TODAY, NOW, market=FakeMarket()) is None

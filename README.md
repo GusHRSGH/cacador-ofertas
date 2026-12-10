@@ -12,7 +12,7 @@ monta o próprio histórico e compara com ele:
 | Sinal | Quando vale | Confiança |
 |---|---|---|
 | Preço 50%+ abaixo da **mediana dos últimos dias** na mesma loja | depois de 2 dias de histórico | alta |
-| Preço 50%+ abaixo do **mesmo EAN em outras lojas** | quando a loja informa o EAN | alta/média |
+| Preço 50%+ abaixo da **loja mais barata** entre 2+ outras com o mesmo EAN | quando a loja informa o EAN e o histórico próprio não diz que é preço normal | alta/média |
 | Preço 50%+ abaixo do **menor preço do mercado na Zoom**, casando pelo título | produto sem EAN que a Zoom também lista | média |
 | Preço 75%+ abaixo do **"de" da própria loja** | produto ainda sem histórico | baixa |
 | 💡 **Promo boa**: menor preço em 30 dias e 25%+ abaixo da mediana | não é erro, é promoção de verdade | promo (sem som) |
@@ -24,6 +24,12 @@ precisa bater pelo menos pela metade. "iPhone 17 Pro 256GB" nunca casa com
 
 Queda de 95%+ vem marcada como "conferir": às vezes é erro de verdade, às
 vezes é o robô que leu o número errado.
+
+Por que a loja **mais barata** e não a média: uma loja sozinha cobrando o
+triplo (a Colombo vendia uma cadeira de R$ 787 por R$ 2.399,99) fazia produto
+normal parecer erro. Erro de preço é estar muito abaixo de quem vende mais
+barato. E se a Zoom conhece o produto e o preço não está bem abaixo do menor
+preço de lá, os sinais fracos (outras lojas, "de") são descartados.
 
 Mediana em vez de média porque um dia de promoção (ou um erro anterior) não
 puxa a referência.
