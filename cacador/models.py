@@ -28,3 +28,10 @@ class Alert:
     reason: str
     confidence: str      # "alta", "média", "baixa" ou "conferir"
     extras: list[str] = field(default_factory=list)
+    # contexto pra mensagem (preenchido por enrich() antes de enviar)
+    hist_min: float | None = None     # menor preço visto ANTES de hoje
+    hist_max: float | None = None
+    hist_days: int = 0                # há quantos dias o robô acompanha o produto
+    others: list[tuple[str, float]] = field(default_factory=list)  # mesmo EAN em outras lojas
+    priority: bool = False            # bateu com a lista de prioridades do config
+    kind: str = "erro"                # "erro" (quase erro de preço) ou "desejo" (lista de desejos)

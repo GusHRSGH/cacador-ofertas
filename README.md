@@ -37,35 +37,38 @@ lojas e URLs. A calibragem inicial das lojas está descrita no `CLAUDE.md`.
 
 ## Status das lojas (calibragem de 10/12/2026)
 
-Testado a partir de um servidor na nuvem e **confirmado de dentro do GitHub
-Actions** (workflow `diagnostico`). Na Pichau, o Actions recebe 403 com uma
-página "Site em Manutenção"; nos outros, o mesmo bloqueio da tabela.
+Testado a partir de servidor e confirmado no GitHub Actions (workflow `diagnostico`).
 
-Pra repetir o teste: Actions → diagnostico → Run workflow. O HTML baixado fica
-como artefato `debug-html` por 7 dias.
+| Loja | Status | Como lê | Preço usado |
+|---|---|---|---|
+| KaBuM | ✅ | JSON do Next.js | Pix (ou da campanha relâmpago) |
+| Americanas | ✅ | API de vitrine VTEX | `spotPrice` (Pix) |
+| Carrefour | ✅ | API de vitrine VTEX | `spotPrice` (Pix, -8%) |
+| Fast Shop | ✅ | API de vitrine VTEX | `spotPrice` (Pix) |
+| Colombo | ✅ | JSON-LD (codificado 2x) | Pix/boleto |
+| Zoom | ✅ | JSON do Next.js | menor preço entre lojas (Amazon, Magalu...) |
+| Havan | ✅ | cards Magento | preço do card (sem Pix separado) |
+| Kalunga | ✅ | cards HTML | "à vista" do card (NÃO o JSON de analytics) |
+| eFácil | ✅ | JSON do Next.js | `precoPor` (à vista)* |
+| ChipArt | ✅ | JSON do Next.js | `precoVenda` (Pix) |
+| Dell | ✅ | JSON por card | `dellPrice` |
+| Samsung | ✅ | JSON-LD | preço da página |
+| Amazon, Mercado Livre, Pichau, Terabyte, Magalu, Casas Bahia | ⛔ bloqueadas | — | — |
+| Lenovo, Pato Loco | ⛔ sem dado no HTML (100% JavaScript) | — | — |
+| Submarino, Shoptime | ➡️ viraram Americanas | — | — |
 
-| Loja | Status | Detalhe |
-|---|---|---|
-| KaBuM | ✅ calibrada | 100 produtos/página, paginação ok, preços conferidos na página do produto |
-| Amazon | ⛔ bloqueada | HTTP 503 "Algo deu errado" (anti-bot) |
-| Mercado Livre | ⛔ bloqueada | HTTP 200, mas é a tela "acesse sua conta". A API oficial (`api.mercadolibre.com`) exige app cadastrado com OAuth |
-| Pichau | ⛔ bloqueada | desafio Cloudflare ("Just a moment...") |
-| Terabyte | ⛔ bloqueada | desafio Cloudflare ("Just a moment...") |
-| Magalu | ⛔ bloqueada | HTTP 403 "Não é possível acessar a página" |
-| Casas Bahia | ⛔ bloqueada | HTTP 403 "Ops! Algo deu errado" |
+\* A listagem da eFácil vem de um índice de busca que pode atrasar alguns
+minutos em relação à página do produto (vimos R$ 815,90 na lista e R$ 797,90 no
+produto). Atrasa a detecção, não inventa alerta.
 
-As bloqueadas estão com `ativo: false` e os parsers delas **não foram
-calibrados**, porque não deu pra ver o HTML real. O robô não tenta contornar
-bloqueio.
+Amazon e Magalu aparecem indiretamente pela **Zoom** (que mostra qual loja tem o
+menor preço).
 
-**Pra tentar do seu PC** (IP residencial costuma passar):
+**Pra tentar as bloqueadas do seu PC** (IP residencial costuma passar):
 
 ```
 python -m cacador --store pichau --pages 1 --dry-run --debug --db data/teste.db
 ```
-
-`--store` roda a loja mesmo com `ativo: false`. Se vier HTML de produto em
-`debug/`, dá pra calibrar o parser a partir dele.
 
 ### Notas da KaBuM
 
@@ -78,12 +81,37 @@ python -m cacador --store pichau --pages 1 --dry-run --debug --db data/teste.db
   **baixa**. Se incomodar, suba `desconto_sem_historico` pra 0.85.
 - Produtos com `available: false` são ignorados.
 
-## Custo no GitHub Actions
+## Como a rodada funciona
 
-Uma rodada (só KaBuM, 2 páginas × 6 categorias = 1.200 produtos) leva ~1 min.
-De hora em hora dá ~720 min/mês, dentro dos 2.000 grátis de repo privado. Repo
-privado também não sofre a regra de "desliga o agendamento após 60 dias sem
-commit", que vale só pra repo público.
+- **Uma thread por loja.** A pausa de 2–5s entre requisições vale dentro de
+  cada site (é o que evita sobrecarregar a loja), mas as lojas rodam ao mesmo
+  tempo. 12 lojas em sequência levavam 20+ min; em paralelo, ~2 min.
+- **Páginas quentes + rotação.** Páginas 1–2 de cada categoria toda rodada; mais
+  10 páginas fundas por loja em rodízio, até varrer o catálogo todo.
+- Repo **público** = minutos de Actions ilimitados, então roda de 30 em 30 min.
+  Atenção: o GitHub pausa agendamentos de repo público depois de 60 dias sem
+  commit. Se os alertas sumirem, faça qualquer commit (ou rode o workflow na mão).
+
+## Telegram
+
+Alerta com foto, botão "Abrir oferta", histórico, vendedor, outras lojas e
+economia. Produtos da lista `prioridade` do `config.yaml` vêm com 🔥 e primeiro.
+Quando um produto alertado volta a subir 15%+, chega um "❌ Acabou".
+
+Comandos (lidos no começo de cada rodada, então a resposta demora até ~30 min):
+
+| Comando | O que faz |
+|---|---|
+| `/desejo rtx 4070 3000` | avisa quando achar "rtx 4070" por até R$ 3.000 |
+| `/lista` | mostra os desejos (e se está pausado) |
+| `/remover 2` | apaga o desejo nº 2 |
+| `/pausar 3h` | silêncio por 3h (aceita `30m`, `3h`, `2d`) |
+| `/voltar` | acaba a pausa |
+| `/preco iphone 17` | menor preço que o robô já viu disso |
+
+O bot só obedece o `chat_id` do `config.yaml`; mensagem de qualquer outra pessoa
+é ignorada. Desejos e histórico ficam no banco salvo no cache do Actions
+(se o cache se perder, refaça os `/desejo`).
 
 ## Avisos
 

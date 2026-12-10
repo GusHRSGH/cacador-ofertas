@@ -8,7 +8,7 @@ on:
     inputs:
       lojas:
         description: "lojas separadas por espaço"
-        default: "kabum amazon mercadolivre pichau terabyte magalu casasbahia"
+        default: "kabum americanas carrefour fastshop colombo zoom havan kalunga efacil chipart dell samsung amazon mercadolivre pichau terabyte magalu casasbahia"
 
 jobs:
   diag:

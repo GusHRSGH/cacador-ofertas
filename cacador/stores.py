@@ -300,6 +300,283 @@ class FastShop(Vtex):
     name, base = "fastshop", "https://site.fastshop.com.br"
 
 
+class Colombo(Store):
+    """Calibrado em 10/12/2026. Busca (Next.js) com JSON-LD de 40 produtos/página.
+
+    O JSON-LD vem codificado 2x (string com JSON dentro): o extrator já trata.
+    Cada produto tem várias ofertas (Pix/boleto, cartão...): usamos a menor,
+    que é a do Pix/boleto. Paginação: `pagina=N`. Total em __NEXT_DATA__.
+    """
+    name, base = "colombo", "https://www.colombo.com.br"
+    fallback = False
+
+    def page_url(self, url, page):
+        return url if page == 1 else add_query(url, pagina=page)
+
+    def parse_specific(self, html, page_url):
+        return offers_from_json_ld(self.name, html, self.base)
+
+    def total_pages(self, html):
+        from .extract import iter_embedded_json
+        for blob in iter_embedded_json(html):
+            try:
+                return int(blob["props"]["pageProps"]["initialData"]["pagination"]["totalPages"])
+            except (KeyError, TypeError, ValueError):
+                continue
+        return None
+
+
+class Zoom(Store):
+    """Comparador de preços. Calibrado em 10/12/2026.
+
+    Página de categoria (Next.js + Redux): props.initialReduxState.hits.hits,
+    ~30 produtos/página. Cada produto é AGREGADO: `price` é o menor preço entre
+    as lojas e `bestOffer.merchantName` diz qual loja (Amazon, Magalu, KaBuM...).
+    Conferido: listagem == "lowPrice" da página do produto.
+    """
+    name, base = "zoom", "https://www.zoom.com.br"
+    fallback = False
+
+    def page_url(self, url, page):
+        return url if page == 1 else add_query(url, page=page)
+
+    @staticmethod
+    def _hits(html):
+        from .extract import iter_embedded_json
+        for blob in iter_embedded_json(html):
+            try:
+                return blob["props"]["initialReduxState"]["hits"]
+            except (KeyError, TypeError):
+                continue
+        return None
+
+    def total_pages(self, html):
+        try:
+            return int((self._hits(html) or {})["pagination"]["nbPages"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def parse_specific(self, html, page_url):
+        out = []
+        for x in (self._hits(html) or {}).get("hits") or []:
+            title, price, url = x.get("name"), parse_brl(x.get("price")), x.get("url")
+            if not isinstance(title, str) or not price or not url:
+                continue
+            best = x.get("bestOffer") or {}
+            out.append(dict(store=self.name, sku=str(x.get("objectId") or url), title=title.strip(),
+                            price=price, url=urljoin(self.base, url),
+                            image=x.get("image") if isinstance(x.get("image"), str) else None,
+                            seller=best.get("merchantName") or x.get("merchantName")))
+        return out
+
+
+class Havan(Store):
+    """Magento. Calibrado em 10/12/2026: 40 cards/página, `?p=N`.
+
+    Preço: span[data-price-type=finalPrice] (data-price-amount); "de" em oldPrice.
+    A Havan não mostra preço Pix separado na listagem nem no produto.
+    """
+    name, base = "havan", "https://www.havan.com.br"
+    fallback = False
+
+    def page_url(self, url, page):
+        return url if page == 1 else add_query(url, p=page)
+
+    def total_pages(self, html):
+        nums = re.findall(r'toolbar-number">(\d+)', html)
+        return -(-int(nums[-1]) // 40) if nums else None
+
+    def parse_specific(self, html, page_url):
+        out = []
+        for card in HTMLParser(html).css("li.product-item"):
+            a = card.css_first("a.product-item-link")
+            box = card.css_first("div.price-box")
+            fin = card.css_first('[data-price-type="finalPrice"]')
+            if a is None or fin is None:
+                continue
+            price = parse_brl(fin.attributes.get("data-price-amount"))
+            oldn = card.css_first('[data-price-type="oldPrice"]')
+            old = parse_brl(oldn.attributes.get("data-price-amount")) if oldn is not None else None
+            href, title = a.attributes.get("href") or "", _text(a)
+            if not price or not title or not href:
+                continue
+            img = card.css_first("img.img-default")
+            out.append(dict(store=self.name, sku=(box.attributes.get("data-product-id") if box is not None else None) or short_hash(href),
+                            title=title, price=price, list_price=old if old and old > price else None,
+                            url=href, image=img.attributes.get("src") if img is not None else None))
+        return out
+
+
+class Kalunga(Store):
+    """Calibrado em 10/12/2026. Cards `div.blocoproduto` na busca.
+
+    Preço: o texto "R$ X à vista" do card. CUIDADO: o JSON de analytics da
+    página traz o preço de cartão (maior), não usar. Paginação é via JS:
+    só a página 1 de cada busca, então o config usa várias buscas.
+    """
+    name, base = "kalunga", "https://www.kalunga.com.br"
+    fallback = False
+
+    def page_url(self, url, page):
+        return url if page == 1 else None
+
+    def parse_specific(self, html, page_url):
+        out = []
+        for card in HTMLParser(html).css("div.blocoproduto"):
+            a = card.css_first("a.blocoproduto__link")
+            pn = card.css_first(".blocoproduto__price")
+            if a is None or pn is None:
+                continue
+            href = a.attributes.get("href") or ""
+            title = a.attributes.get("title") or ""
+            price = parse_brl(_text(pn))
+            old = parse_brl(_text(card.css_first(".blocoproduto__oldprice")))
+            m = re.search(r"/(\d+)$", href)
+            if not price or not title or not m:
+                continue
+            out.append(dict(store=self.name, sku=m.group(1), title=title.strip(), price=price,
+                            list_price=old if old and old > price else None, url=urljoin(self.base, href),
+                            image=f"https://img.kalunga.com.br/fotosdeprodutos/{m.group(1)}.webp"))
+        return out
+
+
+class Efacil(Store):
+    """Calibrado em 10/12/2026. Busca Next.js: pageProps.searchData.produtos (18/pág).
+
+    Preço: preco.precoPor (à vista; parcelado é maior). Paginação `page=N`.
+    """
+    name, base = "efacil", "https://www.efacil.com.br"
+    fallback = False
+    per_page = 18
+
+    def page_url(self, url, page):
+        return url if page == 1 else add_query(url, page=page)
+
+    @staticmethod
+    def _search(html):
+        from .extract import iter_embedded_json
+        for blob in iter_embedded_json(html):
+            try:
+                return blob["props"]["pageProps"]["searchData"]
+            except (KeyError, TypeError):
+                continue
+        return None
+
+    def total_pages(self, html):
+        try:
+            return -(-int((self._search(html) or {})["TotalResult"]) // self.per_page)
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def parse_specific(self, html, page_url):
+        out = []
+        for p in (self._search(html) or {}).get("produtos") or []:
+            pr = p.get("preco") or {}
+            price, title = parse_brl(pr.get("precoPor")), p.get("nome")
+            if not price or not isinstance(title, str) or p.get("disponivel") is False:
+                continue
+            old = parse_brl(pr.get("precoDe"))
+            url = p.get("url") or ""
+            out.append(dict(store=self.name, sku=str(p.get("idProduto") or p.get("sku")), title=title.strip(),
+                            price=price, list_price=old if old and old > price else None,
+                            url=("https:" + url) if url.startswith("//") else urljoin(self.base, url),
+                            image=p.get("thumbnail") if isinstance(p.get("thumbnail"), str) else None))
+        return out
+
+
+class ChipArt(Store):
+    """Calibrado em 10/12/2026. Categoria Next.js: pageProps.data.search.produtos (24/pág).
+
+    Preço: `precoVenda` = "à vista no PIX" (conferido na página do produto:
+    R$ 37,52 Pix vs. precoVendaBoleto 40,15). Paginação: /categoria/pagina/N.
+    """
+    name, base = "chipart", "https://www.chipart.com.br"
+    fallback = False
+
+    def page_url(self, url, page):
+        return url if page == 1 else url.rstrip("/") + f"/pagina/{page}"
+
+    @staticmethod
+    def _search(html):
+        from .extract import iter_embedded_json
+        for blob in iter_embedded_json(html):
+            try:
+                return blob["props"]["pageProps"]["data"]["search"]
+            except (KeyError, TypeError):
+                continue
+        return None
+
+    def total_pages(self, html):
+        try:
+            return int((self._search(html) or {})["quantidade_paginas"]) or None
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def parse_specific(self, html, page_url):
+        out = []
+        for p in (self._search(html) or {}).get("produtos") or []:
+            price, title, link = parse_brl(p.get("precoVenda")), p.get("nomeProduto"), p.get("linkProduto")
+            if not price or not isinstance(title, str) or not link or p.get("comEstoque") is False:
+                continue
+            old = parse_brl(p.get("precoDe"))
+            out.append(dict(store=self.name, sku=str(p.get("codigoSku") or link), title=title.strip(), price=price,
+                            list_price=old if old and old > price else None, url=urljoin(self.base, link),
+                            image=p.get("imagemProduto") if isinstance(p.get("imagemProduto"), str) else None))
+        return out
+
+
+class Dell(Store):
+    """Calibrado em 10/12/2026. Cada card tem um JSON em `data-product-detail`
+    (productId, title, dellPrice, marketPrice, pdUrl). 12 por página, `?page=N`.
+    """
+    name, base = "dell", "https://www.dell.com"
+    fallback = False
+
+    def page_url(self, url, page):
+        return url if page == 1 else add_query(url, page=page)
+
+    def parse_specific(self, html, page_url):
+        import json
+        out = []
+        for node in HTMLParser(html).css("[data-product-detail]"):
+            try:
+                det = json.loads(node.attributes.get("data-product-detail") or "")
+            except ValueError:
+                continue
+            for entry in det if isinstance(det, list) else [det]:
+                v = entry.get("Value") if isinstance(entry, dict) else None
+                if not isinstance(v, dict):
+                    continue
+                price, title, url = parse_brl(v.get("dellPrice")), v.get("title"), v.get("pdUrl")
+                if not price or not title or not url:
+                    continue
+                old = parse_brl(v.get("marketPrice"))
+                img = v.get("image")
+                out.append(dict(store=self.name, sku=str(v.get("productId") or url), title=title.strip(), price=price,
+                                list_price=old if old and old > price else None, url=url,
+                                image=("https:" + img) if isinstance(img, str) and img.startswith("//") else img))
+        return out
+
+
+class Samsung(Store):
+    """Calibrado em 10/12/2026. Página "all-*" com JSON-LD de todos os modelos.
+
+    Uma página só por categoria (o resto carrega por JS). id = URL do modelo
+    (tem ?modelCode=), estável. Conferido: Tab S12+ 9.659,08 == página.
+    """
+    name, base = "samsung", "https://www.samsung.com"
+    fallback = False
+
+    def page_url(self, url, page):
+        return url if page == 1 else None
+
+    def parse_specific(self, html, page_url):
+        out = offers_from_json_ld(self.name, html, self.base)
+        for o in out:
+            o["sku"] = short_hash(o["url"])
+        return out
+
+
 class Pichau(Store):
     name, base = "pichau", "https://www.pichau.com.br"
 
@@ -371,7 +648,8 @@ class CasasBahia(Store):
 
 
 REGISTRY = {cls.name: cls for cls in (Amazon, MercadoLivre, KaBuM, Pichau, Terabyte, Magalu, CasasBahia,
-                                       Americanas, Carrefour, FastShop)}
+                                       Americanas, Carrefour, FastShop, Colombo, Zoom,
+                                       Havan, Kalunga, Efacil, ChipArt, Dell, Samsung)}
 
 
 def build_stores(cfg: dict, only: list[str] | None = None) -> list[Store]:

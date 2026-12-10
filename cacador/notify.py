@@ -1,26 +1,40 @@
+"""Mensagens do Telegram (estilo "zoeira", pedido do Gustavo) e envio."""
 from __future__ import annotations
 
 import html
 import os
+import re
+import unicodedata
 
 import httpx
 
 from .models import Alert
 
 STORE_NAMES = {
-    "amazon": "Amazon",
-    "mercadolivre": "Mercado Livre",
-    "kabum": "KaBuM",
-    "pichau": "Pichau",
-    "terabyte": "Terabyte",
-    "magalu": "Magalu",
-    "casasbahia": "Casas Bahia",
-    "americanas": "Americanas",
-    "carrefour": "Carrefour",
-    "fastshop": "Fast Shop",
+    "amazon": "Amazon", "mercadolivre": "Mercado Livre", "kabum": "KaBuM", "pichau": "Pichau",
+    "terabyte": "Terabyte", "magalu": "Magalu", "casasbahia": "Casas Bahia",
+    "americanas": "Americanas", "carrefour": "Carrefour", "fastshop": "Fast Shop",
+    "colombo": "Colombo", "zoom": "Zoom", "havan": "Havan", "kalunga": "Kalunga",
+    "efacil": "eFácil", "chipart": "ChipArt", "dell": "Dell", "samsung": "Samsung",
 }
 
-CONF_EMOJI = {"alta": "🚨", "média": "🔥", "baixa": "👀", "conferir": "⚠️"}
+# Abertura da mensagem por nível de confiança. {loja} vira o nome da loja.
+HEADLINES = {
+    "alta": "🚨🚨 CORRE QUE A {loja} DORMIU 🚨🚨",
+    "média": "🔥 A {loja} tá de brincadeira com esse preço",
+    "baixa": "👀 Pode ser só o \"de\" inflado da {loja}, mas olha isso",
+    "conferir": "⚠️ OU É ERRO DE PREÇO OU EU LI ERRADO, CONFERE AÍ",
+}
+FOOTERS = {
+    "alta": "confiança: ALTA, comparei com o histórico, não é golpe (eu acho) 🙏",
+    "média": "confiança: MÉDIA, comparei com outra loja 🤔",
+    "baixa": "confiança: BAIXA, só tenho o \"de\" da loja como referência 🧂",
+    "conferir": "confiança: CONFERIR, queda de 95%+ costuma ser erro meu, abre e vê 🔍",
+}
+
+
+def loja(store: str) -> str:
+    return STORE_NAMES.get(store, store)
 
 
 def brl(v: float) -> str:
@@ -28,35 +42,99 @@ def brl(v: float) -> str:
     return "R$ " + s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def e(s) -> str:
+    return html.escape(str(s), quote=False)
+
+
 def format_alert(a: Alert) -> str:
     o = a.offer
-    loja = STORE_NAMES.get(o.store, o.store)
-    lines = [
-        f"{CONF_EMOJI.get(a.confidence, '🔥')} <b>-{a.drop:.0%}</b> na {html.escape(loja)} (confiança: {a.confidence})",
-        f"<b>{html.escape(o.title[:200])}</b>",
-        f"💰 <b>{brl(o.price)}</b>  |  normal: {brl(a.ref_price)}",
-        f"📊 Referência: {html.escape(a.reason)}",
-    ]
-    for e in a.extras:
-        lines.append(f"• {html.escape(e)}")
-    lines.append(f'<a href="{html.escape(o.url, quote=True)}">Abrir oferta</a>')
+    nome = loja(o.store)
+    lines = []
+    if a.kind == "desejo":
+        lines.append(f"🎯 <b>ACHEI SEU DESEJO</b> na {e(nome)}!")
+    else:
+        head = HEADLINES.get(a.confidence, HEADLINES["média"]).format(loja=nome.upper())
+        lines.append(f"<b>{e(head)}</b>")
+    if a.priority:
+        lines.append("🔥 <b>PRIORIDADE</b> (tá na sua lista)")
+    lines += ["", f"<b>{e(o.title[:180])}</b>", ""]
+    lines.append(f"💰 <b>{brl(o.price)}</b>" + (f"  (normal: {brl(a.ref_price)})" if a.ref_price > o.price else ""))
+    if a.ref_price > o.price:
+        lines.append(f"📉 <b>-{a.drop:.0%}</b> · economiza {brl(a.ref_price - o.price)}")
+    if a.hist_days:
+        partes = []
+        if a.hist_min:
+            partes.append(f"menor {brl(a.hist_min)}")
+        if a.hist_max:
+            partes.append(f"maior {brl(a.hist_max)}")
+        dias = "1 dia" if a.hist_days == 1 else f"{a.hist_days} dias"
+        lines.append(f"📊 Histórico: {' · '.join(partes + [f'de olho há {dias}'])}")
+    else:
+        lines.append("📊 Histórico: produto novo pra mim, primeira vez que vejo")
+    if o.seller:
+        lines.append(f"🏪 Vendido por: {e(o.seller)}")
+    if a.others:
+        outras = ", ".join(f"{e(loja(s))} {brl(p)}" for s, p in sorted(a.others, key=lambda x: x[1])[:4])
+        lines.append(f"🔎 Em outras lojas: {outras}")
+    lines.append(f"🧾 Referência: {e(a.reason)}")
+    for x in a.extras[:3]:
+        lines.append(f"• {e(x)}")
+    lines += ["", f"<i>{e(FOOTERS.get(a.confidence, '')) if a.kind != 'desejo' else 'lista de desejos ✅'}</i>"]
     return "\n".join(lines)
 
 
+def format_end(title: str, store: str, alert_price: float, now_price: float) -> str:
+    return (f"❌ <b>Acabou</b> na {e(loja(store))}: {e(title[:120])}\n"
+            f"Voltou pra {brl(now_price)} (no alerta tava {brl(alert_price)}) 🥀")
+
+
+# ---------------------------------------------------------------- envio
+def _creds():
+    return os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+
+
+def _api(method: str, data: dict) -> dict | None:
+    token, _ = _creds()
+    try:
+        r = httpx.post(f"https://api.telegram.org/bot{token}/{method}", json=data, timeout=25)
+    except httpx.HTTPError as ex:
+        print(f"[telegram] {method} falhou: {ex!r}")
+        return None
+    if r.status_code != 200:
+        print(f"[telegram] {method} falhou {r.status_code}: {r.text[:300]}")
+        return None
+    return r.json()
+
+
 def send(text: str) -> bool:
-    """Manda pro Telegram. Sem token configurado, só imprime no terminal."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    chat = os.environ.get("TELEGRAM_CHAT_ID")
+    """Mensagem de texto simples. Sem token configurado, só imprime."""
+    token, chat = _creds()
     if not token or not chat:
         print("---- (Telegram não configurado, imprimindo) ----")
         print(text)
         return False
-    r = httpx.post(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        data={"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "false"},
-        timeout=20,
-    )
-    if r.status_code != 200:
-        print(f"[telegram] falhou {r.status_code}: {r.text[:300]}")
+    return _api("sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML",
+                                "disable_web_page_preview": True}) is not None
+
+
+def send_alert(a: Alert) -> bool:
+    """Alerta com FOTO grande + botão "Abrir oferta". Se a foto falhar, vai sem."""
+    text = format_alert(a)
+    token, chat = _creds()
+    if not token or not chat:
+        print("---- (Telegram não configurado, imprimindo) ----")
+        print(text)
         return False
-    return True
+    kb = {"inline_keyboard": [[{"text": "🛒 Abrir oferta", "url": a.offer.url}]]}
+    if a.offer.image and len(text) <= 1024:   # legenda de foto tem limite de 1024
+        if _api("sendPhoto", {"chat_id": chat, "photo": a.offer.image, "caption": text,
+                              "parse_mode": "HTML", "reply_markup": kb}):
+            return True
+    return _api("sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML",
+                                "disable_web_page_preview": False, "reply_markup": kb}) is not None
+
+
+def normalize(s: str) -> str:
+    """minúsculo e sem acento, pra comparar títulos e palavras."""
+    s = unicodedata.normalize("NFKD", s.lower())
+    return re.sub(r"\s+", " ", "".join(c for c in s if not unicodedata.combining(c)))

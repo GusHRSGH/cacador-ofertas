@@ -2,7 +2,7 @@ name: cacador-de-ofertas
 
 on:
   schedule:
-    - cron: "7 * * * *"   # de hora em hora (minuto 7 pra fugir do pico do GitHub)
+    - cron: "7,37 * * * *"   # de 30 em 30 min (minutos 7 e 37 pra fugir do pico do GitHub)
   workflow_dispatch: {}    # botão "Run workflow" pra rodar na mão
 
 concurrency:

@@ -8,6 +8,8 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -17,10 +19,37 @@ import yaml
 from .db import DB
 from .detect import detect
 from .http import Blocked, Http, looks_blocked
-from .notify import format_alert, send
+from . import bot
+from .notify import format_alert, normalize, send, send_alert
 from .stores import Store, build_stores
 
 TZ = ZoneInfo("America/Sao_Paulo")
+
+
+class Meta:
+    """Cópia em memória da tabela meta, segura pra usar de várias threads.
+
+    O SQLite não gosta de ser usado por várias threads ao mesmo tempo, então as
+    coletas (paralelas) leem/escrevem aqui e o main grava tudo no banco no fim.
+    """
+
+    def __init__(self, db: DB):
+        self._d = dict(db.con.execute("select k, v from meta").fetchall())
+        self._changed: set[str] = set()
+        self._lock = threading.Lock()
+
+    def get_meta(self, k):
+        with self._lock:
+            return self._d.get(k)
+
+    def set_meta(self, k, v):
+        with self._lock:
+            self._d[k] = v
+            self._changed.add(k)
+
+    def flush(self, db: DB):
+        for k in self._changed:
+            db.set_meta(k, self._d[k])
 
 
 def fetch_page(store: Store, http: Http, purl: str, debug_dir: Path | None, tag: str):
@@ -36,7 +65,7 @@ def fetch_page(store: Store, http: Http, purl: str, debug_dir: Path | None, tag:
 
 
 def collect(store: Store, http: Http, pages: int, debug_dir: Path | None,
-            db: DB | None = None, rotating: int = 0) -> list:
+            db=None, rotating: int = 0) -> list:
     """Páginas 1..pages de cada URL toda rodada ("quentes": os mais buscados).
 
     Se rotating > 0, lê também `rotating` páginas fundas em rodízio: cada rodada
@@ -57,7 +86,7 @@ def collect(store: Store, http: Http, pages: int, debug_dir: Path | None,
             if not offers:
                 if looks_blocked(resp.status_code, html):
                     raise Blocked(f"HTTP {resp.status_code} em {purl}")
-                print(f"  [aviso] {store.name}: 0 produtos em {purl} (HTTP {resp.status_code}). Parser precisa de ajuste?")
+                print(f"  [aviso] {store.name}: 0 produtos em {purl} (HTTP {resp.status_code}). Página vazia, tudo indisponível, ou parser precisa de ajuste?")
                 break
             print(f"  {store.name}: {len(offers)} produtos em {purl}")
             out.extend(offers)
@@ -88,6 +117,16 @@ def collect(store: Store, http: Http, pages: int, debug_dir: Path | None,
     return out
 
 
+def enrich(db: DB, a, today, acfg: dict, prio_words: list[str]) -> None:
+    """Junta o contexto que vai na mensagem: histórico, outras lojas, prioridade."""
+    o = a.offer
+    a.hist_min, a.hist_max, a.hist_days = db.price_stats(o.key, today, int(acfg.get("janela_dias", 30)))
+    if o.gtin:
+        a.others = db.other_store_prices(o.gtin, o.store, today)
+    title = normalize(o.title)
+    a.priority = any(w in title for w in prio_words)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="cacador")
     ap.add_argument("--config", default="config.yaml")
@@ -108,22 +147,43 @@ def main(argv: list[str] | None = None) -> int:
     today = now.date()
 
     db = DB(args.db)
-    http = Http(timeout=ccfg.get("timeout", 25), pause=tuple(ccfg.get("pausa_segundos", [2.0, 5.0])))
+    bot.ensure_schema(db)
+    if not args.dry_run:
+        n = bot.process_commands(db, now)
+        if n:
+            print(f"[bot] {n} comando(s) respondido(s)")
+    paused = bot.is_paused(db, now)
+    prio_words = [normalize(w) for w in (cfg.get("prioridade") or [])]
     pages = args.pages or int(ccfg.get("paginas_por_url", 2))
     # --pages é pra teste: desliga a rotação
     rotating = 0 if args.pages else int(ccfg.get("paginas_rotativas_por_rodada", 0))
     debug_dir = Path("debug") if args.debug else None
 
-    alerts, report, total = [], {}, 0
-    for store in build_stores(cfg, args.store):
-        print(f"== {store.name}")
+    alerts, ended, report, total = [], [], {}, 0
+    stores = build_stores(cfg, args.store)
+    pause = tuple(ccfg.get("pausa_segundos", [2.0, 5.0]))
+    meta = Meta(db)
+
+    # Uma thread por loja: a pausa entre requisições continua valendo DENTRO de
+    # cada site (é ela que evita sobrecarregar a loja), mas as lojas rodam ao
+    # mesmo tempo. Tempo total ~= o da loja mais lenta, não a soma de todas.
+    def run(store):
+        http = Http(timeout=ccfg.get("timeout", 25), pause=pause)
         try:
-            offers = collect(store, http, pages, debug_dir, db, rotating)
-        except Blocked as e:
-            report[store.name] = f"BLOQUEADA ({e})"
+            return store, collect(store, http, pages, debug_dir, meta, rotating), None
+        except Exception as e:  # Blocked ou erro: uma loja quebrada não derruba as outras
+            return store, None, e
+
+    with ThreadPoolExecutor(max_workers=max(1, len(stores))) as pool:
+        results = list(pool.map(run, stores))
+    meta.flush(db)
+
+    for store, offers, err in results:
+        if isinstance(err, Blocked):
+            report[store.name] = f"BLOQUEADA ({err})"
             continue
-        except Exception as e:  # uma loja quebrada não derruba as outras
-            report[store.name] = f"ERRO {e!r}"
+        if err is not None:
+            report[store.name] = f"ERRO {err!r}"
             continue
         seen = set()
         for o in offers:
@@ -131,22 +191,35 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             seen.add(o.key)
             a = detect(db, o, acfg, today, now)
+            if a is None and not paused:
+                a = bot.match_wishes(db, o, today, now)
             if a:
+                enrich(db, a, today, acfg, prio_words)
                 alerts.append(a)
+            else:
+                end = bot.check_ended(db, o, now)
+                if end:
+                    ended.append(end)
             db.record(o, today, now)
         report[store.name] = f"{len(seen)} produtos"
         total += len(seen)
-        db.commit()
+    db.commit()
 
-    alerts.sort(key=lambda a: (a.confidence != "alta", -a.drop))
+    # prioridade primeiro, depois desejos, depois confiança alta, depois maior queda
+    alerts.sort(key=lambda a: (not a.priority, a.kind != "desejo", a.confidence != "alta", -a.drop))
     limit = int(acfg.get("max_alertas_por_execucao", 25))
-    for a in alerts[:limit]:
-        if args.dry_run:
-            print("\n" + format_alert(a))
-        elif send(format_alert(a)):
-            db.mark_alert(a.offer.key, a.offer.price, now)
-    if len(alerts) > limit and not args.dry_run:
-        send(f"(+{len(alerts) - limit} alertas cortados nessa rodada)")
+    if paused and not args.dry_run:
+        print(f"[bot] pausado: {len(alerts)} alerta(s) segurados (voltam na próxima rodada se ainda valerem)")
+    else:
+        for a in alerts[:limit]:
+            if args.dry_run:
+                print("\n" + format_alert(a))
+            elif send_alert(a):
+                db.mark_alert(a.offer.key, a.offer.price, now)
+        if len(alerts) > limit and not args.dry_run:
+            send(f"(+{len(alerts) - limit} alertas cortados nessa rodada)")
+        for msg in ended[:10]:
+            print("\n" + msg) if args.dry_run else send(msg)
 
     # robô cego: avisa no máximo 1x a cada 12h
     if total == 0 and not args.dry_run and not args.store:

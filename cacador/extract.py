@@ -52,7 +52,10 @@ def short_hash(s: str) -> str:
 def iter_json_ld(tree: HTMLParser) -> Iterator[Any]:
     for node in tree.css('script[type="application/ld+json"]'):
         try:
-            yield json.loads(node.text(deep=True) or "")
+            data = json.loads(node.text(deep=True) or "")
+            if isinstance(data, str):   # algumas lojas (Colombo) codificam 2x
+                data = json.loads(data)
+            yield data
         except ValueError:
             continue
 
@@ -100,6 +103,11 @@ def offers_from_json_ld(store: str, html: str, base_url: str) -> list[dict]:
             offers = p.get("offers")
             url = p.get("url") or (offers.get("url") if isinstance(offers, dict) else None)
             gtin = p.get("gtin13") or p.get("gtin") or p.get("gtin14") or p.get("gtin12") or p.get("gtin8")
+            if not gtin:  # algumas lojas põem o EAN dentro da oferta
+                for of in (offers if isinstance(offers, list) else [offers]):
+                    if isinstance(of, dict) and (of.get("gtin13") or of.get("gtin")):
+                        gtin = of.get("gtin13") or of.get("gtin")
+                        break
             sku = str(p.get("sku") or p.get("productID") or p.get("mpn") or short_hash(str(url or name)))
             img = p.get("image")
             if isinstance(img, list):

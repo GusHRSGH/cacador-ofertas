@@ -108,6 +108,16 @@ class DB:
         ).fetchall()
         return [(r[0], r[1]) for r in rows]
 
+    def price_stats(self, key: str, today: date, window_days: int) -> tuple[float | None, float | None, int]:
+        """(menor, maior) antes de hoje e quantos dias o produto já foi visto."""
+        since = (today - timedelta(days=window_days)).isoformat()
+        lo, hi = self.con.execute(
+            "select min(price_min), max(price_last) from daily where key=? and day<? and day>=?",
+            (key, today.isoformat(), since),
+        ).fetchone()
+        n = self.con.execute("select count(*) from daily where key=?", (key,)).fetchone()[0]
+        return lo, hi, n
+
     def last_alert(self, key: str) -> tuple[float | None, datetime | None]:
         row = self.con.execute(
             "select last_alert_price, last_alert_ts from products where key=?", (key,)

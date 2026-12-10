@@ -4,6 +4,22 @@
 telegram:
   chat_id: 7816034520   # não é segredo. O TOKEN fica só no secret TELEGRAM_BOT_TOKEN do GitHub
 
+# Produtos com essas palavras no título ganham destaque 🔥 e vêm primeiro.
+# (comparação sem acento e sem maiúscula)
+prioridade:
+  - placa de video
+  - rtx
+  - radeon
+  - iphone
+  - macbook
+  - ipad
+  - airpods
+  - apple watch
+  - playstation
+  - ps5
+  - xbox
+  - nintendo switch
+
 alerta:
   desconto_minimo: 0.50          # avisa quando o preço fica 50%+ abaixo do preço normal do produto
   desconto_sem_historico: 0.75   # produto novo (sem histórico): só confia no "de" da loja se o desconto for 75%+
@@ -118,3 +134,84 @@ lojas:
       - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/celular-tablet-e-smartwatch?sort=orders:desc
       - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/informatica-e-games?sort=orders:desc
       - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/audio?sort=orders:desc
+  colombo:
+    # Busca com JSON-LD (preço Pix/boleto)
+    ativo: true
+    urls:
+      - https://www.colombo.com.br/busca?q=smartphone
+      - https://www.colombo.com.br/busca?q=notebook
+      - https://www.colombo.com.br/busca?q=smart+tv
+      - https://www.colombo.com.br/busca?q=console
+      - https://www.colombo.com.br/busca?q=fone+de+ouvido
+      - https://www.colombo.com.br/busca?q=monitor
+      - https://www.colombo.com.br/busca?q=tablet
+  zoom:
+    # Comparador: preço é o MENOR entre várias lojas (inclusive Amazon/Magalu)
+    ativo: true
+    urls:
+      - https://www.zoom.com.br/celular
+      - https://www.zoom.com.br/notebook
+      - https://www.zoom.com.br/placa-de-video
+      - https://www.zoom.com.br/console-de-video-game
+      - https://www.zoom.com.br/tv
+      - https://www.zoom.com.br/fone-de-ouvido-e-headset
+      - https://www.zoom.com.br/monitor
+      - https://www.zoom.com.br/tablet-ipad
+      - https://www.zoom.com.br/smartwatch
+  havan:
+    # Magento, preço do card (sem Pix separado)
+    ativo: true
+    urls:
+      - https://www.havan.com.br/eletronicos/
+      - https://www.havan.com.br/celulares-e-smartphones/
+  kalunga:
+    # Só página 1 de cada busca (paginação é por JS)
+    ativo: true
+    urls:
+      - https://www.kalunga.com.br/busca/1?q=notebook
+      - https://www.kalunga.com.br/busca/1?q=smartphone
+      - https://www.kalunga.com.br/busca/1?q=monitor
+      - https://www.kalunga.com.br/busca/1?q=tablet
+      - https://www.kalunga.com.br/busca/1?q=fone+de+ouvido
+      - https://www.kalunga.com.br/busca/1?q=ssd
+      - https://www.kalunga.com.br/busca/1?q=impressora
+      - https://www.kalunga.com.br/busca/1?q=smart+tv
+  efacil:
+    # Busca Next.js, preço à vista
+    ativo: true
+    urls:
+      - https://www.efacil.com.br/loja/busca/?searchTerm=notebook
+      - https://www.efacil.com.br/loja/busca/?searchTerm=smartphone
+      - https://www.efacil.com.br/loja/busca/?searchTerm=smart+tv
+      - https://www.efacil.com.br/loja/busca/?searchTerm=console
+      - https://www.efacil.com.br/loja/busca/?searchTerm=fone+de+ouvido
+      - https://www.efacil.com.br/loja/busca/?searchTerm=monitor
+  chipart:
+    # Categorias Next.js, preço Pix
+    ativo: true
+    urls:
+      - https://www.chipart.com.br/placa-de-video
+      - https://www.chipart.com.br/hardware
+      - https://www.chipart.com.br/computadores
+      - https://www.chipart.com.br/monitores
+      - https://www.chipart.com.br/perifericos
+      - https://www.chipart.com.br/espaco-gamer
+  dell:
+    # JSON por card
+    ativo: true
+    urls:
+      - https://www.dell.com/pt-br/shop/notebooks/scr/laptop
+      - https://www.dell.com/pt-br/shop/computer-monitors/ar/all-monitors
+      - https://www.dell.com/pt-br/shop/alienware/gaming/laptops
+  samsung:
+    # JSON-LD, uma página por categoria
+    ativo: true
+    urls:
+      - https://www.samsung.com/br/smartphones/all-smartphones/
+      - https://www.samsung.com/br/tvs/all-tvs/
+      - https://www.samsung.com/br/monitors/all-monitors/
+      - https://www.samsung.com/br/tablets/all-tablets/
+      - https://www.samsung.com/br/audio-sound/all-audio-sound/
+      - https://www.samsung.com/br/watches/all-watches/
+  # Lenovo e Pato Loco: montam a listagem 100% por JavaScript, sem dado no HTML.
+  # Ficaram de fora (ver README).
