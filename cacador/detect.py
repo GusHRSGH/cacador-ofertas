@@ -1,0 +1,75 @@
+"""Decide se uma oferta é "quase erro de publicação".
+
+Três sinais, do mais confiável pro menos:
+1. Histórico próprio: preço de hoje vs mediana dos dias anteriores na mesma loja.
+2. Outras lojas: mesmo EAN bem mais caro nas outras lojas.
+3. Sem histórico: só o "de" que a própria loja mostra (fácil de ser inflado,
+   por isso exige um desconto maior).
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from statistics import median
+
+from .db import DB
+from .models import Alert, Offer
+
+
+def _excluded(title: str, words: list[str]) -> bool:
+    t = title.lower()
+    return any(w.lower() in t for w in words)
+
+
+def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime) -> Alert | None:
+    th = float(cfg.get("desconto_minimo", 0.5))
+    if o.price < float(cfg.get("preco_minimo", 0)):
+        return None
+    if _excluded(o.title, cfg.get("excluir_palavras", [])):
+        return None
+
+    candidates: list[Alert] = []
+
+    # 1) histórico próprio
+    hist = db.history(o.key, today, int(cfg.get("janela_dias", 30)))
+    has_history = len(hist) >= int(cfg.get("min_dias_historico", 2))
+    if has_history:
+        ref = median(hist)
+        drop = 1 - o.price / ref
+        if drop >= th:
+            candidates.append(Alert(o, ref, drop, f"mediana de {len(hist)} dias nessa loja", "alta"))
+
+    # 2) outras lojas (precisa de EAN)
+    if o.gtin:
+        others = db.other_store_prices(o.gtin, o.store, today)
+        if others:
+            ref = median(p for _, p in others)
+            drop = 1 - o.price / ref
+            if drop >= th:
+                lojas = ", ".join(sorted({s for s, _ in others}))
+                candidates.append(Alert(o, ref, drop, f"preço nas outras lojas ({lojas})", "alta" if len(others) > 1 else "média"))
+
+    # 3) sem histórico: só o "de" da loja
+    if not has_history and not candidates and o.list_price and o.list_price > o.price:
+        th_nh = float(cfg.get("desconto_sem_historico", 0.75))
+        drop = 1 - o.price / o.list_price
+        if drop >= th_nh:
+            candidates.append(Alert(o, o.list_price, drop, "só o preço 'de' da loja (sem histórico ainda)", "baixa"))
+
+    if not candidates:
+        return None
+
+    best = max(candidates, key=lambda a: (a.confidence == "alta", a.drop))
+    if len(candidates) > 1:
+        best.extras = [f"também {a.drop:.0%} abaixo do {a.reason}" for a in candidates if a is not best]
+    if best.drop >= 0.95:
+        best.confidence = "conferir"
+        best.extras.append("queda de 95%+: pode ser erro de leitura do robô, confere antes")
+
+    # não repete alerta à toa
+    last_price, last_ts = db.last_alert(o.key)
+    if last_ts is not None:
+        recent = now - last_ts < timedelta(hours=float(cfg.get("realertar_apos_horas", 24)))
+        if recent and last_price is not None and o.price >= last_price * 0.97:
+            return None
+
+    return best

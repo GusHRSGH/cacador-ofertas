@@ -1,0 +1,158 @@
+import json
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from cacador.db import DB
+from cacador.detect import detect
+from cacador.extract import offers_from_embedded, offers_from_json_ld, parse_brl
+from cacador.models import Offer
+from cacador.notify import brl, format_alert
+from cacador.stores import Amazon, KaBuM, MercadoLivre
+
+CFG = {
+    "desconto_minimo": 0.5, "desconto_sem_historico": 0.75, "min_dias_historico": 2,
+    "janela_dias": 30, "preco_minimo": 0, "realertar_apos_horas": 24,
+    "excluir_palavras": ["usado", "recondicionado"],
+}
+TODAY = date(2026, 12, 10)
+NOW = datetime(2026, 12, 10, 12, 0)
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("R$ 1.299,90", 1299.9), ("1299.90", 1299.9), ("R$\xa0899", 899.0), ("1.299", 1299.0),
+    (1299, 1299.0), ("12x de R$ 99,90", 12.0), ("", None), (None, None), (0, None),
+])
+def test_parse_brl(raw, expected):
+    assert parse_brl(raw) == expected
+
+
+def offer(price, sku="1", store="kabum", title="Placa de Vídeo RTX 4060", list_price=None, gtin=None):
+    return Offer(store=store, sku=sku, title=title, price=price, url="https://x", list_price=list_price, gtin=gtin)
+
+
+def seed_history(db, o_price, days=5, **kw):
+    for i in range(days, 0, -1):
+        d = TODAY - timedelta(days=i)
+        db.record(offer(o_price, **kw), d, datetime.combine(d, datetime.min.time()))
+
+
+def test_history_drop_alerts():
+    db = DB(":memory:")
+    seed_history(db, 2000)
+    a = detect(db, offer(900), CFG, TODAY, NOW)
+    assert a and a.confidence == "alta" and round(a.drop, 2) == 0.55
+
+
+def test_small_drop_ignored():
+    db = DB(":memory:")
+    seed_history(db, 2000)
+    assert detect(db, offer(1500), CFG, TODAY, NOW) is None
+
+
+def test_inflated_list_price_without_history_needs_75():
+    db = DB(":memory:")
+    assert detect(db, offer(900, list_price=2000), CFG, TODAY, NOW) is None   # 55% só no "de": não basta
+    a = detect(db, offer(400, list_price=2000), CFG, TODAY, NOW)              # 80%
+    assert a and a.confidence == "baixa"
+
+
+def test_history_beats_fake_list_price():
+    db = DB(":memory:")
+    seed_history(db, 1000)  # preço normal real é 1000
+    # loja diz "de 4000 por 950": não é oferta
+    assert detect(db, offer(950, list_price=4000), CFG, TODAY, NOW) is None
+
+
+def test_cross_store_by_gtin():
+    db = DB(":memory:")
+    for store in ("amazon", "magalu"):
+        db.record(offer(3000, sku="x", store=store, gtin="789"), TODAY, NOW)
+    a = detect(db, offer(1200, sku="y", store="kabum", gtin="789"), CFG, TODAY, NOW)
+    assert a and "outras lojas" in a.reason
+
+
+def test_excluded_words_and_dedup():
+    db = DB(":memory:")
+    seed_history(db, 2000, title="Notebook usado")
+    assert detect(db, offer(500, title="Notebook usado"), CFG, TODAY, NOW) is None
+
+    db2 = DB(":memory:")
+    seed_history(db2, 2000)
+    a = detect(db2, offer(900), CFG, TODAY, NOW)
+    db2.record(a.offer, TODAY, NOW)
+    db2.mark_alert(a.offer.key, 900, NOW)
+    assert detect(db2, offer(900), CFG, TODAY, NOW + timedelta(hours=1)) is None   # mesmo preço: não repete
+    assert detect(db2, offer(700), CFG, TODAY, NOW + timedelta(hours=1)) is not None  # caiu mais: avisa
+
+
+def test_reading_error_flag():
+    db = DB(":memory:")
+    seed_history(db, 2000)
+    a = detect(db, offer(20), CFG, TODAY, NOW)
+    assert a.confidence == "conferir"
+
+
+def test_format_alert():
+    db = DB(":memory:")
+    seed_history(db, 2000)
+    a = detect(db, offer(899.9, title="Monitor <Gamer> & cia"), CFG, TODAY, NOW)
+    txt = format_alert(a)
+    assert "R$ 899,90" in txt and "&lt;Gamer&gt;" in txt
+    assert brl(12345.6) == "R$ 12.345,60"
+
+
+# ---------------- parsers ----------------
+AMAZON_HTML = """
+<div data-component-type="s-search-result" data-asin="B0TESTE123">
+  <h2><span>SSD Kingston NV2 1TB</span></h2>
+  <span class="a-price"><span class="a-offscreen">R$ 299,90</span></span>
+  <span class="a-price a-text-price"><span class="a-offscreen">R$ 599,00</span></span>
+</div>"""
+
+
+def test_amazon_parser():
+    [o] = Amazon([]).parse(AMAZON_HTML, "https://www.amazon.com.br/s")
+    assert (o.sku, o.price, o.list_price) == ("B0TESTE123", 299.9, 599.0)
+    assert o.url.endswith("/dp/B0TESTE123")
+
+
+ML_HTML = """
+<li class="ui-search-layout__item"><div class="poly-card">
+  <a class="poly-component__title" href="https://produto.mercadolivre.com.br/MLB-123456-fone-x#pos">Fone Bluetooth X</a>
+  <s class="andes-money-amount--previous"><span class="andes-money-amount__fraction">1.000</span></s>
+  <div class="poly-price__current"><span class="andes-money-amount__fraction">1.299</span><span class="andes-money-amount__cents">90</span></div>
+</div></li>"""
+
+
+def test_ml_parser():
+    [o] = MercadoLivre([]).parse(ML_HTML, "https://lista.mercadolivre.com.br/x")
+    assert o.sku == "MLB123456" and o.price == 1299.9 and o.list_price is None
+    assert "#" not in o.url
+    assert MercadoLivre([]).page_url("https://lista.mercadolivre.com.br/games/", 3).endswith("/_Desde_97_NoIndex_True")
+
+
+def test_kabum_nested_json_string():
+    inner = json.dumps({"catalogServer": {"data": [
+        {"code": 555, "name": "Mouse Gamer Logitech G203", "price": 199.9, "priceWithDiscount": 149.9,
+         "oldPrice": 249.9, "friendlyName": "mouse-gamer-g203", "installmentPrice": 12.5},
+    ]}})
+    html = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps({"props": {"pageProps": {"data": inner}}})}</script>'
+    [o] = KaBuM([]).parse(html, "https://www.kabum.com.br/perifericos")
+    assert o.price == 149.9 and o.list_price == 249.9 and o.sku == "555"
+    assert o.url == "https://www.kabum.com.br/produto/555/mouse-gamer-g203"
+
+
+def test_json_ld():
+    html = """<script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList",
+    "itemListElement":[{"@type":"ListItem","item":{"@type":"Product","name":"Smart TV 55 4K","sku":"TV55",
+    "gtin13":"7891234567890","url":"/tv-55","offers":{"@type":"Offer","price":"1899.00"}}}]}</script>"""
+    [o] = offers_from_json_ld("magalu", html, "https://www.magazineluiza.com.br")
+    assert o["price"] == 1899.0 and o["gtin"] == "7891234567890" and o["url"].endswith("/tv-55")
+
+
+def test_installment_never_used_as_price():
+    blob = {"items": [{"name": "Console XYZ Pro", "installmentValue": 99.9, "price": "3999.00"}]}
+    html = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(blob)}</script>'
+    [o] = offers_from_embedded("magalu", html, "https://x")
+    assert o["price"] == 3999.0

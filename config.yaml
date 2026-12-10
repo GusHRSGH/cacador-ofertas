@@ -1,0 +1,87 @@
+# Configuração do caçador de ofertas
+# Os valores de desconto são frações: 0.50 = 50%
+
+alerta:
+  desconto_minimo: 0.50          # avisa quando o preço fica 50%+ abaixo do preço normal do produto
+  desconto_sem_historico: 0.75   # produto novo (sem histórico): só confia no "de" da loja se o desconto for 75%+
+  min_dias_historico: 2          # dias de histórico necessários antes de usar a mediana como referência
+  janela_dias: 30                # quantos dias de histórico entram na mediana
+  preco_minimo: 0                # "manda tudo". Se vier lixo demais, suba pra 50 ou 100
+  realertar_apos_horas: 24       # não repete o mesmo alerta antes disso (a não ser que o preço caia mais)
+  max_alertas_por_execucao: 25
+  excluir_palavras:              # títulos com essas palavras são ignorados
+    - usado
+    - recondicionado
+    - seminovo
+    - vitrine
+    - open box
+
+coleta:
+  paginas_por_url: 2
+  pausa_segundos: [2.0, 5.0]     # pausa aleatória entre requisições (seja educado com os sites)
+  timeout: 25
+  reter_dias: 45                 # histórico mais velho que isso é apagado
+
+# ATENÇÃO: as URLs abaixo são o ponto de partida e precisam ser validadas
+# (o CLAUDE.md explica como). Coloque ativo: false pra desligar uma loja.
+lojas:
+  amazon:
+    # BLOQUEADA de servidor em 10/12/2026: HTTP 503 "Algo deu errado" (anti-bot)
+    # Parser NÃO calibrado. Ver README, "Status das lojas".
+    ativo: false
+    urls:
+      - https://www.amazon.com.br/s?i=electronics
+      - https://www.amazon.com.br/s?i=computers
+      - https://www.amazon.com.br/s?i=videogames
+  mercadolivre:
+    # BLOQUEADA de servidor em 10/12/2026: HTTP 200 com tela "acesse sua conta"; API oficial exige app OAuth
+    # Parser NÃO calibrado. Ver README, "Status das lojas".
+    ativo: false
+    urls:
+      - https://lista.mercadolivre.com.br/celulares-telefones/
+      - https://lista.mercadolivre.com.br/informatica/
+      - https://lista.mercadolivre.com.br/eletronicos-audio-video/
+      - https://lista.mercadolivre.com.br/games/
+  kabum:
+    # Calibrada em 10/12/2026: 100 produtos/página, preços conferidos no site
+    ativo: true
+    urls:
+      - https://www.kabum.com.br/hardware
+      - https://www.kabum.com.br/perifericos
+      - https://www.kabum.com.br/computadores
+      - https://www.kabum.com.br/celular-smartphone
+      - https://www.kabum.com.br/tv
+      - https://www.kabum.com.br/gamer
+  pichau:
+    # BLOQUEADA de servidor em 10/12/2026: desafio Cloudflare (403 "Just a moment")
+    # Parser NÃO calibrado. Ver README, "Status das lojas".
+    ativo: false
+    urls:
+      - https://www.pichau.com.br/hardware
+      - https://www.pichau.com.br/perifericos
+      - https://www.pichau.com.br/monitores
+  terabyte:
+    # BLOQUEADA de servidor em 10/12/2026: desafio Cloudflare (403 "Just a moment")
+    # Parser NÃO calibrado. Ver README, "Status das lojas".
+    ativo: false
+    urls:
+      - https://www.terabyteshop.com.br/hardware
+      - https://www.terabyteshop.com.br/perifericos
+      - https://www.terabyteshop.com.br/monitores
+  magalu:
+    # BLOQUEADA de servidor em 10/12/2026: HTTP 403 "Não é possível acessar a página"
+    # Parser NÃO calibrado. Ver README, "Status das lojas".
+    ativo: false
+    urls:
+      - https://www.magazineluiza.com.br/celulares-e-smartphones/l/te/
+      - https://www.magazineluiza.com.br/informatica/l/in/
+      - https://www.magazineluiza.com.br/tv-e-video/l/et/
+      - https://www.magazineluiza.com.br/games/l/ga/
+  casasbahia:
+    # BLOQUEADA de servidor em 10/12/2026: HTTP 403 "Ops! Algo deu errado"
+    # Parser NÃO calibrado. Ver README, "Status das lojas".
+    ativo: false
+    urls:
+      - https://www.casasbahia.com.br/c/telefones-e-celulares
+      - https://www.casasbahia.com.br/c/informatica
+      - https://www.casasbahia.com.br/c/tv-e-video
