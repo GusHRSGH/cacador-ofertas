@@ -1,6 +1,9 @@
 # Configuração do caçador de ofertas
 # Os valores de desconto são frações: 0.50 = 50%
 
+telegram:
+  chat_id: 7816034520   # não é segredo. O TOKEN fica só no secret TELEGRAM_BOT_TOKEN do GitHub
+
 alerta:
   desconto_minimo: 0.50          # avisa quando o preço fica 50%+ abaixo do preço normal do produto
   desconto_sem_historico: 0.75   # produto novo (sem histórico): só confia no "de" da loja se o desconto for 75%+

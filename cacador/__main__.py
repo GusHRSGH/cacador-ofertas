@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -59,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     acfg, ccfg = cfg.get("alerta", {}), cfg.get("coleta", {})
+    # chat id não é segredo: pode ficar no config. O token, nunca (só em secret/env).
+    chat_cfg = (cfg.get("telegram") or {}).get("chat_id")
+    if chat_cfg and not os.environ.get("TELEGRAM_CHAT_ID"):
+        os.environ["TELEGRAM_CHAT_ID"] = str(chat_cfg)
     now = datetime.now(TZ)
     today = now.date()
 
