@@ -37,8 +37,12 @@ lojas e URLs. A calibragem inicial das lojas está descrita no `CLAUDE.md`.
 
 ## Status das lojas (calibragem de 10/12/2026)
 
-Testado a partir de um servidor na nuvem, que é o mesmo tipo de rede do GitHub
-Actions (IP de data center).
+Testado a partir de um servidor na nuvem e **confirmado de dentro do GitHub
+Actions** (workflow `diagnostico`). Na Pichau, o Actions recebe 403 com uma
+página "Site em Manutenção"; nos outros, o mesmo bloqueio da tabela.
+
+Pra repetir o teste: Actions → diagnostico → Run workflow. O HTML baixado fica
+como artefato `debug-html` por 7 dias.
 
 | Loja | Status | Detalhe |
 |---|---|---|
@@ -73,6 +77,13 @@ python -m cacador --store pichau --pages 1 --dry-run --debug --db data/teste.db
   R$ 59"). Nos primeiros dias, sem histórico, isso gera alertas de confiança
   **baixa**. Se incomodar, suba `desconto_sem_historico` pra 0.85.
 - Produtos com `available: false` são ignorados.
+
+## Custo no GitHub Actions
+
+Uma rodada (só KaBuM, 2 páginas × 6 categorias = 1.200 produtos) leva ~1 min.
+De hora em hora dá ~720 min/mês, dentro dos 2.000 grátis de repo privado. Repo
+privado também não sofre a regra de "desliga o agendamento após 60 dias sem
+commit", que vale só pra repo público.
 
 ## Avisos
 
