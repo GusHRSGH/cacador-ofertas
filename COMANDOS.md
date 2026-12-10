@@ -1,0 +1,48 @@
+# Comandos do bot no Telegram 🤖
+
+O bot lê os comandos **no começo de cada rodada** (de 30 em 30 min), então a
+resposta pode demorar até ~30 min. Ele só obedece o seu chat: comando de
+qualquer outra pessoa é ignorado.
+
+Esses comandos também aparecem no menu do Telegram quando você digita `/`.
+
+## Lista de desejos
+| Comando | O que faz |
+|---|---|
+| `/desejo rtx 4070 3000` | avisa quando achar "rtx 4070" por até R$ 3.000 |
+| `/remover 2` | apaga o desejo nº 2 (número no `/lista`) |
+
+## Seguir produto
+| Comando | O que faz |
+|---|---|
+| `/seguir <link>` | vigia o produto e avisa **qualquer** queda (só lojas que o robô consegue ler) |
+| `/parar 1` | para de seguir o nº 1 (número no `/lista`) |
+
+## Ver o que está configurado
+| Comando | O que faz |
+|---|---|
+| `/lista` | desejos, produtos seguidos, palavras ignoradas, mínimo e se está pausado |
+
+## Consultar preço
+| Comando | O que faz |
+|---|---|
+| `/preco iphone 17` | menor preço já visto + gráfico de 30 dias |
+| `/top` | as 10 maiores quedas de hoje |
+
+## Filtros
+| Comando | O que faz |
+|---|---|
+| `/ignorar soundbar` | nunca mais alerta nada com essa palavra (`/ignorar` sozinho lista) |
+| `/liberar soundbar` | desfaz o `/ignorar` |
+| `/minimo 300` | só alerta produto de R$ 300 pra cima (`/minimo 0` desliga) |
+
+## Silêncio
+| Comando | O que faz |
+|---|---|
+| `/pausar 3h` | silêncio por 3h (aceita `30m`, `3h`, `2d`) |
+| `/voltar` | acaba a pausa antes da hora |
+
+Qualquer outro comando (`/start`, `/ajuda`) mostra a ajuda.
+
+Backup: desejos, seguidos, `/ignorar` e `/minimo` ficam salvos em
+`estado/usuario.json` (público, como o resto do repo).

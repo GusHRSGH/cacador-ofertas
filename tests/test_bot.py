@@ -93,3 +93,13 @@ def test_format_alert_zoeira_with_context():
 
 def test_format_end():
     assert "Acabou" in format_end("RTX", "kabum", 999, 2999)
+
+
+def test_menu_bate_com_handle():
+    """Todo comando do menu do Telegram precisa ter resposta própria (não cair na ajuda)."""
+    db = mkdb()
+    for cmd, _ in bot.MENU:
+        if cmd == "ajuda":
+            continue
+        r = bot.handle(db, f"/{cmd}", NOW)
+        assert r is None or not r.startswith("🤖"), cmd

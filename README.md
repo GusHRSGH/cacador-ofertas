@@ -110,7 +110,8 @@ Quando um produto alertado volta a subir 15%+, chega um "❌ Acabou".
 seguido. Os de confiança baixa (só o "de" da loja) chegam **juntos numa mensagem
 só**, sem foto e sem som. A promo boa 💡 chega com foto, mas sem som.
 
-Comandos (lidos no começo de cada rodada, então a resposta demora até ~30 min):
+Comandos (lidos no começo de cada rodada, então a resposta demora até ~30 min).
+Colinha separada: [COMANDOS.md](COMANDOS.md).
 
 | Comando | O que faz |
 |---|---|

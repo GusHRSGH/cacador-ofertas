@@ -191,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[estado] banco novo: restaurei desejos/seguidos de {state_path}")
     active = {n for n, sc in (cfg.get("lojas") or {}).items() if sc.get("ativo", True)}
     if not args.dry_run:
+        if bot.sync_menu(db):
+            print("[bot] menu de comandos atualizado no Telegram")
         n = bot.process_commands(db, now, {"active": active, "acfg": bot.apply_prefs(db, acfg)})
         if n:
             print(f"[bot] {n} comando(s) respondido(s)")

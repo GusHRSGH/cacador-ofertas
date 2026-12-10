@@ -55,6 +55,37 @@ create table if not exists follows(
 """
 
 
+# Menu que aparece no Telegram quando você digita "/". Mantenha igual ao COMANDOS.md.
+MENU = [
+    ("desejo", "avisa quando achar algo até um preço: /desejo ps5 2500"),
+    ("lista", "desejos, seguidos, ignorados, mínimo e pausa"),
+    ("remover", "apaga um desejo: /remover 2"),
+    ("seguir", "vigia um link e avisa qualquer queda"),
+    ("parar", "para de seguir: /parar 1"),
+    ("preco", "menor preço já visto + gráfico: /preco iphone 17"),
+    ("top", "as 10 maiores quedas de hoje"),
+    ("ignorar", "nunca mais alerta essa palavra: /ignorar soundbar"),
+    ("liberar", "desfaz o /ignorar"),
+    ("minimo", "só alerta acima de um valor: /minimo 300"),
+    ("pausar", "silêncio por um tempo: /pausar 3h"),
+    ("voltar", "acaba a pausa"),
+    ("ajuda", "mostra todos os comandos"),
+]
+
+
+def sync_menu(db: DB) -> bool:
+    """Manda o MENU pro Telegram (setMyCommands), só quando ele muda."""
+    if not os.environ.get("TELEGRAM_BOT_TOKEN"):
+        return False
+    sig = json.dumps(MENU, ensure_ascii=False)
+    if db.get_meta("menu_telegram") == sig:
+        return False
+    if _api("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in MENU]}):
+        db.set_meta("menu_telegram", sig)
+        return True
+    return False
+
+
 def ensure_schema(db: DB) -> None:
     db.con.executescript(WISH_SCHEMA)
 
