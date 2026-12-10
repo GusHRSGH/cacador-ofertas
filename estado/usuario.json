@@ -1,5 +1,10 @@
 {
-  "desejos": [],
+  "desejos": [
+    {
+      "ate": 2500.0,
+      "termos": "ps5"
+    }
+  ],
   "ignorar": [],
   "minimo": null,
   "seguindo": []
