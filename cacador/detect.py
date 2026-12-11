@@ -41,7 +41,8 @@ def habito_de(offers) -> dict[str, float]:
     return {s: quantiles(v, n=100)[98] for s, v in by.items() if len(v) >= 30}
 
 
-def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None, prices=None) -> Alert | None:
+def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None, prices=None,
+           siblings=None) -> Alert | None:
     """`market`: MarketIndex (preços da Zoom) pra comparar por título; opcional.
     `prices`: PriceIndex (todas as lojas) pra vetar o que alguém vende por preço parecido; opcional."""
     th = float(cfg.get("desconto_minimo", 0.5))
@@ -87,6 +88,18 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None,
             if drop >= th:
                 candidates.append(Alert(o, zprice, drop, f"menor preço do mercado na Zoom ({ztitle[:60]})", "média",
                                         others=[("zoom", zprice)]))
+
+    # 2c) IRMÃS na mesma loja (outra cor/anúncio do mesmo produto): preço real,
+    #     não o "de". Referência = a irmã MAIS BARATA (erro é ficar muito abaixo de todas).
+    if siblings is not None and not candidates and o.price >= cfg.get("irmas_preco_minimo", 300):
+        sib = siblings.prices(o)
+        if sib:
+            stitle, sprice = min(sib, key=lambda x: x[1])
+            drop = 1 - o.price / sprice
+            if drop >= th:
+                candidates.append(Alert(o, sprice, drop, f"outra versão na mesma loja ({stitle[:60]})", "média",
+                                        extras=[f"{len(sib)} outra(s) versão(ões) desse produto nessa loja, a mais barata {sprice:,.2f}"
+                                                .replace(",", "X").replace(".", ",").replace("X", ".")]))
 
     # TRAVA DE REALIDADE: erro de preço tem que estar muito abaixo de TODO MUNDO
     # que vende o mesmo produto. Se a Zoom (com 2+ lojas) ou QUALQUER outra loja

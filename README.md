@@ -40,6 +40,20 @@ Resultado no replay: 6 alertas lixo → 0. Erro de 70% injetado em 200 produtos
 caros: o bot pega 181 quando o produto já tem histórico (o normal), e 44 quando
 é a primeira vez que vê o produto (aí só tem o "de" pra comparar).
 
+**Irmãs na mesma loja.** "iPhone 17 256GB Azul" a R$ 2.999 e o Preto a
+R$ 6.999 na mesma loja é erro de cadastro clássico, e dá pra ver no 1º dia
+(os dois são preços que a loja cobra AGORA, não o "de"). Regra dura: tirando a
+cor, o título tem que ter exatamente as mesmas palavras; título idêntico não
+conta (Dell "Pro 16" i3 x i9), nem "Par de", "Kit", usado, S26 x S26+. Só de
+R$ 300 pra cima (`irmas_preco_minimo`). No replay com 8 mil produtos: 0 alarme falso.
+
+**Reconferência.** Antes de mandar erro (alta/média/conferir), o bot abre a
+página do produto uma vez: se esgotou ou o preço já subiu mais de 25%, não
+manda. Se não der pra ler a página (Havan, Kalunga, Samsung, ChipArt não
+publicam o preço no JSON-LD), manda com "⚠️ não consegui reconferir". Nas
+outras 7 lojas testadas o preço da página bateu certinho. Config em
+`alerta.reconferir`.
+
 Por que a loja **mais barata** e não a média: uma loja sozinha cobrando o
 triplo (a Colombo vendia uma cadeira de R$ 787 por R$ 2.399,99) fazia produto
 normal parecer erro. Erro de preço é estar muito abaixo de quem vende mais

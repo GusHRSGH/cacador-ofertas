@@ -41,6 +41,12 @@ alerta:
   # (percentil 99 do "de" na rodada) + essa margem.
   sem_historico_preco_minimo: 300
   margem_habito_de: 0.10
+  # Outra cor do MESMO produto na MESMA loja bem mais cara = cheiro de erro de
+  # cadastro (vale desde o 1º dia). Só a partir deste preço (acessório barato varia muito).
+  irmas_preco_minimo: 300
+  # Antes de mandar erro, abre a página do produto: se esgotou ou o preço já
+  # subiu mais que `margem`, não manda. Se não der pra abrir, manda com aviso.
+  reconferir: {ativo: true, max_paginas: 12, margem: 0.25}
   min_dias_historico: 2          # dias de histórico necessários antes de usar a mediana como referência
   janela_dias: 30                # quantos dias de histórico entram na mediana
   preco_minimo: 0                # "manda tudo". Se vier lixo demais, suba pra 50 ou 100

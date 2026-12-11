@@ -109,3 +109,51 @@ class PriceIndex:
         cands = [r for r in self.by_gtin.get(gtin, []) if r[0] != store] if gtin else []
         cands += [r for r in self.by_sig.get(signature(title), []) if r[0] != store and same_product(title, r[1])]
         return min(cands, key=lambda r: r[2]) if cands else None
+
+
+# cores que não estão em STOP (lá só ficam as que nunca nomeiam modelo)
+CORES = {"black", "white", "blue", "red", "green", "gold", "silver", "pink", "purple", "gray", "grey",
+         "vermelho", "vermelha", "roxo", "roxa", "amarelo", "amarela", "lilas", "bege", "laranja",
+         "marrom", "violeta", "bronze", "champagne", "creme", "vinho", "coral", "turquesa", "menta",
+         "meia", "noite", "estelar", "midnight", "starlight", "space", "espacial", "grafite", "chumbo",
+         "graphite", "cobre", "areia", "lavanda", "jade", "oceano", "titanium"}
+VARIANTE_SUSPEITA = {"usado", "usada", "recondicionado", "recondicionada", "seminovo", "vitrine",
+                     "par", "kit", "combo", "refil", "capa", "pelicula", "case"}
+
+
+def _corpo(title: str) -> frozenset[str]:
+    c = {w for w in tokens(title) if w not in CORES}
+    if re.search(r"\w\+", title):  # Galaxy S26 x S26+: o "+" some em tokens()
+        c.add("+plus")
+    return frozenset(c)
+
+
+class SiblingIndex:
+    """Variantes do MESMO produto na MESMA loja, na rodada (cores, sobretudo).
+
+    "iPhone 17 256GB Preto" a R$ 5.699 e "iPhone 17 256GB Azul" a R$ 2.999 na
+    mesma loja é o cheiro clássico de erro de cadastro, e funciona desde o
+    primeiro dia: as duas são preços REAIS que a loja cobra agora (ao contrário
+    do "de"). Regra bem mais dura que same_product: tirando as cores, o título
+    tem que ter EXATAMENTE as mesmas palavras. No replay, a regra frouxa casava
+    "Realme Note 70 256GB" com "Razr 70 256GB" e "Monitor" com "Par de Monitores".
+    Zoom fica de fora (não é loja: lá "irmã" é produto de outra marca).
+    """
+
+    def __init__(self, offers):
+        self.by: dict[tuple[str, frozenset], list] = {}
+        for o in offers:
+            if o.store == "zoom":
+                continue
+            c = _corpo(o.title)
+            if c & VARIANTE_SUSPEITA or sum(any(ch.isdigit() for ch in w) for w in c) < 1:
+                continue
+            self.by.setdefault((o.store, c), []).append(o)
+
+    def prices(self, o) -> list[tuple[str, float]]:
+        """(título, preço) das irmãs de `o`: mesma loja, mesmas palavras fora a cor."""
+        # título idêntico não conta: aí a loja não diz o que muda (Dell "Pro 16"
+        # i3 x i9 com o mesmo nome). Irmã de verdade difere só na cor.
+        me = normalize(o.title)
+        return [(x.title, x.price) for x in self.by.get((o.store, _corpo(o.title)), [])
+                if x.key != o.key and normalize(x.title) != me]

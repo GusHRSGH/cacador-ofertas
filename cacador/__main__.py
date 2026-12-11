@@ -21,8 +21,9 @@ from .db import DB
 from .detect import detect, habito_de
 from .extract import offers_from_json_ld
 from .http import Blocked, Http, looks_blocked
+from .recheck import recheck
 from . import bot
-from .match import MarketIndex, PriceIndex
+from .match import MarketIndex, PriceIndex, SiblingIndex
 from .models import Offer
 from .notify import format_alert, format_digest, format_wish_digest, is_loud, normalize, send, send_alert
 from .stores import REGISTRY, Store, build_stores
@@ -232,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
     acfg = {**acfg, "_habito_de": habitos}
     print("[de] desconto que cada loja costuma mostrar (p99): "
           + ", ".join(f"{k} {v:.0%}" for k, v in sorted(habitos.items())))
+    # irmãs (outra cor do mesmo produto, mesma loja) da rodada de agora
+    siblings = SiblingIndex(o for _, offers, err in results if offers for o in offers)
     by_url = {}
 
     for store, offers, err in results:
@@ -247,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             seen.add(o.key)
             by_url[bot.url_id(o.url)] = o
-            a = detect(db, o, acfg, today, now, market=market, prices=prices)
+            a = detect(db, o, acfg, today, now, market=market, prices=prices, siblings=siblings)
             if a is None and not paused:
                 a = bot.match_wishes(db, o, today, now, acfg)
             if a:
@@ -280,6 +283,13 @@ def main(argv: list[str] | None = None) -> int:
     rank = {"alta": 0, "conferir": 1, "média": 2, "baixa": 3, "promo": 4}
     alerts.sort(key=lambda a: (not a.priority, a.kind not in ("desejo", "seguido"),
                                rank.get(a.confidence, 5), -a.drop))
+    # Reconfere a página do produto antes de mandar erro (alta/média/conferir)
+    rcfg = acfg.get("reconferir", {}) or {}
+    if rcfg.get("ativo", True) and not paused:
+        alerts, dropped = recheck(Http(timeout=ccfg.get("timeout", 25), pause=pause), alerts, limit=int(rcfg.get("max_paginas", 12)),
+                                  margem=float(rcfg.get("margem", 0.25)))
+        if dropped:
+            print(f"[reconferir] {len(dropped)} alerta(s) descartado(s): a página já não confirma")
     limit = int(acfg.get("max_alertas_por_execucao", 25))
     # "baixa" sem prioridade vira UMA mensagem resumida (sem foto, sem som)
     digest = [a for a in alerts if a.confidence == "baixa" and not is_loud(a)]
