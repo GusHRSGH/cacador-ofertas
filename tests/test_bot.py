@@ -134,3 +134,21 @@ def test_desejo_entende_apelido():
     bot.handle(db, "/desejo playstation 5 5000", NOW)
     assert bot.match_wishes(db, offer("Console PS5 Slim 1TB", 4500, sku="q"), TODAY, NOW)
     assert bot.match_wishes(db, offer("Console PlayStation 4 Slim", 1500, sku="r"), TODAY, NOW) is None
+
+
+def test_status_e_boletim():
+    import json
+    db = mkdb()
+    assert "Ainda não" in bot.handle(db, "/status", NOW)
+    bot.record_run(db, NOW, 8900, {"kabum": "2200 produtos", "dell": "BLOQUEADA (403)"}, 0)
+    st = bot.handle(db, "/status", NOW + timedelta(minutes=5))
+    assert "Tô vivo" in st and "8.900 produtos" in st and "1 de 2 lojas" in st and "Dell" in st
+    assert bot.boletim(db, NOW + timedelta(hours=1), 3) is None              # cedo demais
+    for h in (1, 2):
+        bot.record_run(db, NOW + timedelta(hours=h), 8900, {"kabum": "2200 produtos"}, 0)
+    b = bot.boletim(db, NOW + timedelta(hours=3), 3)
+    assert b and "3 rodadas" in b and "0 alerta" in b
+    assert bot.boletim(db, NOW + timedelta(hours=4), 3) is None              # acabou de mandar
+    bot.record_run(db, NOW + timedelta(hours=5), 8900, {"kabum": "2200 produtos"}, 2)   # mandou alerta
+    assert bot.boletim(db, NOW + timedelta(hours=7), 3) is None              # falou há 2h: quieto
+    assert bot.boletim(db, NOW + timedelta(hours=8, minutes=1), 3)

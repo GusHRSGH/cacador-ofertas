@@ -291,6 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     wish_groups = {w: g for w, g in by_wish.items() if len(g) >= 3}
     grouped = {id(a) for g in wish_groups.values() for a in g}
     single = [a for a in alerts if a not in digest and id(a) not in grouped]
+    sent = 0
     if paused and not args.dry_run:
         print(f"[bot] pausado: {len(alerts)} alerta(s) segurados (voltam na próxima rodada se ainda valerem)")
     else:
@@ -302,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.dry_run:
                 print("\n" + msg)
             elif send(msg):
+                sent += 1
                 for a in group:
                     db.mark_alert(a.offer.key, a.offer.price, now)
                     db.log_alert(a, now)
@@ -309,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.dry_run:
                 print("\n" + format_alert(a))
             elif send_alert(a):
+                sent += 1
                 db.mark_alert(a.offer.key, a.offer.price, now)
                 db.log_alert(a, now)
         if len(single) > limit and not args.dry_run:
@@ -318,11 +321,15 @@ def main(argv: list[str] | None = None) -> int:
             if args.dry_run:
                 print("\n" + format_digest(chunk))
             elif send(format_digest(chunk), silent=True):
+                sent += 1
                 for a in chunk:
                     db.mark_alert(a.offer.key, a.offer.price, now)
                     db.log_alert(a, now)
         for msg in ended[:10]:
-            print("\n" + msg) if args.dry_run else send(msg)
+            if args.dry_run:
+                print("\n" + msg)
+            elif send(msg):
+                sent += 1
 
     # robô cego: avisa no máximo 1x a cada 12h
     if total == 0 and not args.dry_run and not args.store:
@@ -341,6 +348,13 @@ def main(argv: list[str] | None = None) -> int:
             status[name] = {"msg": msg, "ok": ok, "ts": now.isoformat(timespec="seconds"),
                             "ultimo_ok": now.isoformat(timespec="seconds") if ok else prev.get("ultimo_ok")}
         db.set_meta("status_lojas", json.dumps(status, ensure_ascii=False))
+
+    if not args.store and not args.dry_run:
+        bot.record_run(db, now, total, report, sent)
+        b = bot.boletim(db, now, float((cfg.get("telegram") or {}).get("boletim_horas", 3)))
+        if b and not paused:
+            send(b, silent=True)
+            print("[bot] boletim 'tô vivo' enviado")
 
     db.prune(today, int(ccfg.get("reter_dias", 45)))
     db.commit()

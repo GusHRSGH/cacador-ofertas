@@ -23,6 +23,7 @@ Com o **ouvinte** ligado no seu PC a resposta chega na hora: veja [OUVINTE.md](O
 ## Ver o que está configurado
 | Comando | O que faz |
 |---|---|
+| `/status` | tô vivo? última rodada, quantos produtos li, lojas fora do ar |
 | `/lista` | desejos, produtos seguidos, palavras ignoradas, mínimo e se está pausado |
 
 ## Consultar preço
@@ -43,6 +44,9 @@ Com o **ouvinte** ligado no seu PC a resposta chega na hora: veja [OUVINTE.md](O
 |---|---|
 | `/pausar 3h` | silêncio por 3h (aceita `30m`, `3h`, `2d`) |
 | `/voltar` | acaba a pausa antes da hora |
+
+Se passar 3h sem nenhuma mensagem, o bot manda um "🟢 tô vivo" **sem som** com o resumo
+(`telegram.boletim_horas` no `config.yaml`; 0 desliga).
 
 Qualquer outro comando (`/start`, `/ajuda`) mostra a ajuda.
 

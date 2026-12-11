@@ -5,6 +5,8 @@ telegram:
   chat_id: 7816034520   # não é segredo. O TOKEN fica só no secret do GitHub e no .env do seu PC
   # o ouvinte do PC lê /preco e /top daqui (o painel do GitHub Pages)
   painel_url: https://gushrsgh.github.io/cacador-ofertas/
+  # se ficar esse tanto de horas sem mandar nada, manda um "tô vivo" SEM SOM (0 desliga)
+  boletim_horas: 3
 
 # PLANTÃO: cada rodada do GitHub caça, fica escutando o Telegram (resposta em
 # ~1s) e dispara a próxima. Deixa o robô 100% independente (sem PC, sem cron).

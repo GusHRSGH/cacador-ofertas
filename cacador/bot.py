@@ -26,6 +26,7 @@ AJUDA = """🤖 <b>Comandos do Caçador</b>
    (todas as palavras precisam estar no título; use poucas: "console ps5", não "console video game ps5")
 /lista  → seus desejos e se tô pausado
 /remover 2  → apaga o desejo nº 2
+/status  → tô vivo? última rodada, quantos produtos li, lojas fora
 /pausar 3h  → silêncio por 3h (aceita 30m, 3h, 2d)
 /voltar  → acaba a pausa
 /preco iphone 17  → menor preço que eu já vi disso (+ gráfico)
@@ -70,6 +71,7 @@ MENU = [
     ("minimo", "só alerta acima de um valor: /minimo 300"),
     ("pausar", "silêncio por um tempo: /pausar 3h"),
     ("voltar", "acaba a pausa"),
+    ("status", "tô vivo? última rodada, produtos lidos, lojas"),
     ("ajuda", "mostra todos os comandos"),
 ]
 
@@ -308,6 +310,62 @@ def sync_state(db: DB, path: Path, now: datetime) -> bool:
     return changed
 
 
+# ---------------------------------------------------------------- /status e boletim
+def _ago(ts: str, now: datetime) -> str:
+    m = int((now - datetime.fromisoformat(ts)).total_seconds() // 60)
+    return "agora" if m < 1 else f"há {m} min" if m < 60 else f"há {m // 60}h{m % 60:02d}"
+
+
+def record_run(db: DB, now: datetime, total: int, report: dict, sent: int) -> None:
+    """Guarda o resumo da rodada (pro /status) e acumula pro boletim."""
+    falhas = sorted(k for k, v in report.items() if not v.endswith("produtos") or v.startswith("0 "))
+    db.set_meta("ultima_rodada", json.dumps({"ts": now.isoformat(timespec="seconds"), "produtos": total,
+                                             "lojas": len(report), "falhas": falhas, "alertas": sent}))
+    acc = json.loads(db.get_meta("boletim_acum") or "{}")
+    acc = {"desde": acc.get("desde") or now.isoformat(timespec="seconds"),
+           "rodadas": acc.get("rodadas", 0) + 1, "alertas": acc.get("alertas", 0) + sent}
+    db.set_meta("boletim_acum", json.dumps(acc))
+    if sent:
+        db.set_meta("ultimo_envio", now.isoformat(timespec="seconds"))
+
+
+def status_text(db: DB, now: datetime) -> str:
+    r = json.loads(db.get_meta("ultima_rodada") or "{}")
+    if not r:
+        return "Ainda não terminei nenhuma rodada desde que ganhei o /status. Já já 🫡"
+    out = [f"🟢 <b>Tô vivo!</b> Última rodada {_ago(r['ts'], now)} ({r['ts'][11:16]})",
+           f"📦 {r['produtos']:,} produtos lidos em {r['lojas'] - len(r['falhas'])} de {r['lojas']} lojas".replace(",", "."),
+           f"🚨 {r['alertas']} alerta(s) nessa rodada"]
+    if r["falhas"]:
+        out.append("⚠️ Fora nessa rodada: " + ", ".join(e(loja(x)) for x in r["falhas"]))
+    last = db.get_meta("ultimo_envio")
+    if last:
+        out.append(f"📨 Último alerta {_ago(last, now)}")
+    if is_paused(db, now):
+        out.append(f"😴 Pausado até {paused_until(db):%d/%m %H:%M}")
+    out.append("\n<i>Silêncio = nada passou nos filtros. Melhor que alerta furado.</i>")
+    return "\n".join(out)
+
+
+def boletim(db: DB, now: datetime, horas: float) -> str | None:
+    """Se faz `horas` que eu não falo nada, um "tô vivo" SEM SOM com o resumo do período."""
+    if horas <= 0:
+        return None
+    marks = [v for v in (db.get_meta("ultimo_envio"), db.get_meta("ultimo_boletim")) if v]
+    acc = json.loads(db.get_meta("boletim_acum") or "{}")
+    start = max(marks) if marks else acc.get("desde")
+    if not start or now - datetime.fromisoformat(start) < timedelta(hours=horas):
+        return None
+    r = json.loads(db.get_meta("ultima_rodada") or "{}")
+    db.set_meta("ultimo_boletim", now.isoformat(timespec="seconds"))
+    db.set_meta("boletim_acum", "{}")
+    txt = (f"🟢 Tô vivo. Nas últimas {horas:g}h: {acc.get('rodadas', 0)} rodadas, "
+           f"~{r.get('produtos', 0):,} produtos por rodada, {acc.get('alertas', 0)} alerta(s).".replace(",", "."))
+    if r.get("falhas"):
+        txt += "\n⚠️ Fora agora: " + ", ".join(e(loja(x)) for x in r["falhas"])
+    return txt + "\n<i>Nada valia o seu tempo. Sigo de olho 👀</i>"
+
+
 # ---------------------------------------------------------------- /top
 def top_text(db: DB, today: date, acfg: dict) -> str:
     from .detect import _excluded
@@ -384,6 +442,8 @@ def handle(db: DB, text: str, now: datetime, ctx: dict | None = None) -> str | N
             return "Não entendi o preço 😅 Ex.: /desejo ps5 slim 2500"
         wid = add_wish(db, m.group(1), price, now)
         return f"Anotado ✅ desejo #{wid}: \"{e(normalize(m.group(1)))}\" até {brl(price)}. Te aviso quando aparecer."
+    if cmd == "/status":
+        return status_text(db, now)
     if cmd == "/lista":
         ws = wishes(db)
         out = ["📝 <b>Seus desejos</b>"] + [f"#{i} \"{e(t)}\" até {brl(p)}" for i, t, p in ws] if ws else ["📝 Nenhum desejo ainda. Ex.: /desejo iphone 17 4000"]
