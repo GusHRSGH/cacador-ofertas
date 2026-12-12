@@ -132,7 +132,7 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None,
     # 4) QUEDA REAL (não é erro): a própria loja cobrava mais e baixou. Preço
     #    real contra preço real, sem "de". Vale já com 1 dia de histórico (antes
     #    exigia 2 e o bot ficou 2 dias cego). Condições:
-    #    - 25%+ abaixo da mediana E menor preço já visto nessa loja;
+    #    - 15%+ (config promo_desconto) abaixo da mediana E menor preço já visto nessa loja;
     #    - produto de R$ 80 pra cima (jack de R$ 13 não é oferta);
     #    - nenhuma outra loja vendendo mais barato (aí não é oferta boa).
     if (not candidates and len(hist) >= int(cfg.get("promo_min_dias", 1))

@@ -15,7 +15,7 @@ monta o próprio histórico e compara com ele:
 | Preço 50%+ abaixo da **loja mais barata** entre 2+ outras com o mesmo EAN | quando a loja informa o EAN e o histórico próprio não diz que é preço normal | alta/média |
 | Preço 50%+ abaixo do **menor preço do mercado na Zoom**, casando pelo título | produto sem EAN que a Zoom também lista | média |
 | Preço 75%+ abaixo do **"de" da própria loja** | produto ainda sem histórico | baixa |
-| 💡 **Promo boa**: menor preço em 30 dias e 25%+ abaixo da mediana | não é erro, é promoção de verdade | promo (sem som) |
+| 💡 **Promo boa**: menor preço já visto na loja e 15%+ abaixo da mediana | não é erro, é promoção de verdade | promo (sem som) |
 
 O casamento por título é exigente de propósito: números e palavras de modelo
 (17, 256gb, pro, max, ti, super...) têm que ser **iguais**, e o resto do título
@@ -41,7 +41,7 @@ caros: o bot pega 181 quando o produto já tem histórico (o normal), e 44 quand
 é a primeira vez que vê o produto (aí só tem o "de" pra comparar).
 
 **💡 Quedas reais (promo, sem som).** A própria loja cobrava mais e baixou
-25%+, é o menor preço já visto lá e nenhuma outra loja vende mais barato. Preço
+15%+, é o menor preço já visto lá e nenhuma outra loja vende mais barato. Preço
 real contra preço real, sem "de". Vale já com 1 dia de histórico (antes exigia
 2 e o bot ficou cego nos primeiros dias). R$ 80 pra cima. Com 3+ na rodada vira
 uma mensagem só. Medido num dia real: ~67 quedas (Harman Kardon Onyx 9 de
