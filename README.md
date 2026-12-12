@@ -40,6 +40,13 @@ Resultado no replay: 6 alertas lixo → 0. Erro de 70% injetado em 200 produtos
 caros: o bot pega 181 quando o produto já tem histórico (o normal), e 44 quando
 é a primeira vez que vê o produto (aí só tem o "de" pra comparar).
 
+**💡 Quedas reais (promo, sem som).** A própria loja cobrava mais e baixou
+25%+, é o menor preço já visto lá e nenhuma outra loja vende mais barato. Preço
+real contra preço real, sem "de". Vale já com 1 dia de histórico (antes exigia
+2 e o bot ficou cego nos primeiros dias). R$ 80 pra cima. Com 3+ na rodada vira
+uma mensagem só. Medido num dia real: ~67 quedas (Harman Kardon Onyx 9 de
+R$ 2.399 por R$ 949, Razer Huntsman V3 Pro pela metade...).
+
 **Irmãs na mesma loja.** "iPhone 17 256GB Azul" a R$ 2.999 e o Preto a
 R$ 6.999 na mesma loja é erro de cadastro clássico, e dá pra ver no 1º dia
 (os dois são preços que a loja cobra AGORA, não o "de"). Regra dura: tirando a

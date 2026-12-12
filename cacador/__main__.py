@@ -25,7 +25,7 @@ from .recheck import recheck
 from . import bot
 from .match import MarketIndex, PriceIndex, SiblingIndex
 from .models import Offer
-from .notify import format_alert, format_digest, format_wish_digest, is_loud, normalize, send, send_alert
+from .notify import format_alert, format_digest, format_promo_digest, format_wish_digest, is_loud, normalize, send, send_alert
 from .stores import REGISTRY, Store, build_stores
 
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -300,6 +300,10 @@ def main(argv: list[str] | None = None) -> int:
             by_wish.setdefault(a.wish_id, []).append(a)
     wish_groups = {w: g for w, g in by_wish.items() if len(g) >= 3}
     grouped = {id(a) for g in wish_groups.values() for a in g}
+    # promoções (quedas reais) com 3+ na rodada viram UMA mensagem
+    promos = [a for a in alerts if a.kind == "promo" and not a.priority and id(a) not in grouped]
+    promos = promos if len(promos) >= 3 else []
+    grouped |= {id(a) for a in promos}
     single = [a for a in alerts if a not in digest and id(a) not in grouped]
     sent = 0
     if paused and not args.dry_run:
@@ -326,6 +330,14 @@ def main(argv: list[str] | None = None) -> int:
                 db.log_alert(a, now)
         if len(single) > limit and not args.dry_run:
             send(f"(+{len(single) - limit} alertas cortados nessa rodada)", silent=True)
+        if promos:
+            if args.dry_run:
+                print("\n" + format_promo_digest(promos))
+            elif send(format_promo_digest(promos), silent=True):
+                sent += 1
+                for a in sorted(promos, key=lambda a: -a.drop)[:15]:  # o resto pode voltar na próxima
+                    db.mark_alert(a.offer.key, a.offer.price, now)
+                    db.log_alert(a, now)
         if digest:
             chunk = digest[:15]
             if args.dry_run:

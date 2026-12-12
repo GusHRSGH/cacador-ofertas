@@ -91,3 +91,29 @@ def test_reconferir_respeita_limite():
     http = FakeHttp({f"https://x/{i}": FakeResp(ld(900)) for i in range(5)})
     keep, _ = recheck(http, alerts, limit=2)
     assert len(http.calls) == 2 and len(keep) == 5
+
+
+def test_queda_real_com_1_dia_de_historico():
+    from datetime import datetime, timedelta
+    from cacador.match import PriceIndex
+    from tests.test_core import offer
+    db = DB(":memory:")
+    y = TODAY - timedelta(days=1)
+    db.record(offer(2399, title="Caixa JBL Boombox 3 180W Preta"), y, datetime.combine(y, datetime.min.time()))
+    a = detect(db, offer(1499, title="Caixa JBL Boombox 3 180W Preta"), CFG, TODAY, NOW)
+    assert a and a.kind == "promo" and "ontem" in a.reason
+    assert detect(db, offer(2000, title="Caixa JBL Boombox 3 180W Preta"), CFG, TODAY, NOW) is None   # só -17%
+    # outra loja vende mais barato: não é oferta boa
+    db.record(offer(1290, sku="9", store="fastshop", title="Caixa JBL Boombox 3 180W Preta"), y,
+              datetime.combine(y, datetime.min.time()))
+    assert detect(db, offer(1499, title="Caixa JBL Boombox 3 180W Preta"), CFG, TODAY, NOW,
+                  prices=PriceIndex(db, TODAY)) is None
+
+
+def test_queda_real_barata_nao_entra():
+    from datetime import datetime, timedelta
+    from tests.test_core import offer
+    db = DB(":memory:")
+    y = TODAY - timedelta(days=1)
+    db.record(offer(22.9, title="Hub USB 4 portas"), y, datetime.combine(y, datetime.min.time()))
+    assert detect(db, offer(13.65, title="Hub USB 4 portas"), CFG, TODAY, NOW) is None

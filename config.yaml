@@ -34,7 +34,9 @@ prioridade:
 
 alerta:
   desconto_minimo: 0.50          # avisa quando o preço fica 50%+ abaixo do preço normal do produto
-  promo_desconto: 0.25           # 💡 promoção boa: menor preço da janela E 25%+ abaixo da mediana (sem som)
+  promo_desconto: 0.25           # 💡 queda real: menor preço já visto na loja E 25%+ abaixo da mediana (sem som)
+  promo_min_dias: 1              # já vale com 1 dia de histórico (a loja cobrava X ontem, hoje cobra 25% menos)
+  promo_preco_minimo: 80         # abaixo disso não vale a notificação
   desconto_sem_historico: 0.75   # produto novo (sem histórico): só confia no "de" da loja se o desconto for 75%+
   # Sinal "só o de" (produto sem histórico): o mais mentiroso. Só vale se o
   # produto custar isso ou mais, e se o desconto passar o hábito da loja

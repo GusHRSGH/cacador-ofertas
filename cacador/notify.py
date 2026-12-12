@@ -110,6 +110,20 @@ def format_digest(alerts: list[Alert]) -> str:
     return "\n".join(lines)
 
 
+def format_promo_digest(alerts: list[Alert], show: int = 15) -> str:
+    """Quedas reais (a loja cobrava mais e baixou) numa mensagem só, maior queda primeiro."""
+    alerts = sorted(alerts, key=lambda a: -a.drop)
+    lines = [f"💡 <b>{len(alerts)} quedas de preço de verdade</b>",
+             "<i>A própria loja cobrava mais e baixou. Não é erro, é promoção, e nenhuma outra loja que eu vejo tá mais barata.</i>", ""]
+    for a in alerts[:show]:
+        o = a.offer
+        lines.append(f"• <a href=\"{e(o.url)}\">{e(o.title[:70])}</a>\n"
+                     f"   {e(loja(o.store))}: <b>{brl(o.price)}</b> (era {brl(a.ref_price)}, -{a.drop:.0%})")
+    if len(alerts) > show:
+        lines.append(f"\n…e mais {len(alerts) - show}. Tudo no painel.")
+    return "\n".join(lines)
+
+
 def format_wish_digest(terms: str, wid: int, alerts: list[Alert], show: int = 10) -> str:
     """Desejo que bateu com MUITA coisa: uma mensagem só, do mais barato pro mais caro."""
     alerts = sorted(alerts, key=lambda a: a.offer.price)
