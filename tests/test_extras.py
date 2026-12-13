@@ -167,3 +167,30 @@ def test_sync_formato_antigo_sem_numero(tmp_path):
     db = mkdb()
     bot.sync_state(db, path, NOW)
     assert [w[0] for w in bot.wishes(db)] == [1, 2, 3]
+
+
+def test_maximo_e_teto_da_promo(tmp_path):
+    from datetime import date, timedelta
+    from cacador.detect import detect
+    db = mkdb()
+    assert "até" in bot.handle(db, "/maximo 500", NOW)
+    assert "Máximo" in bot.handle(db, "/lista", NOW)
+    cfg = bot.apply_prefs(db, {"excluir_palavras": [], "desconto_minimo": 0.5, "promo_desconto": 0.15})
+    assert cfg["preco_maximo"] == 500
+    today = date(2026, 12, 10)
+    y = today - timedelta(days=1)
+    yt = datetime.combine(y, datetime.min.time())
+    for sku, price in (("1", 400), ("2", 4000)):
+        db.record(offer(price, sku=sku), y, yt)
+    assert detect(db, offer(300, sku="1"), cfg, today, NOW) is not None       # R$ 300: dentro do teto
+    assert detect(db, offer(1000, sku="2"), cfg, today, NOW) is None          # R$ 1.000 (até erro de 75%): acima
+    # sem /maximo: promo acima do promo_preco_maximo não vem, erro vem
+    bot.handle(db, "/maximo 0", NOW)
+    cfg = bot.apply_prefs(db, {"excluir_palavras": [], "desconto_minimo": 0.5, "promo_desconto": 0.15,
+                               "promo_preco_maximo": 1500, "min_dias_historico": 1})
+    db.record(offer(2000, sku="3"), y, yt)
+    assert detect(db, offer(1600, sku="3"), cfg, today, NOW) is None          # promo de R$ 1.600: fora
+    assert detect(db, offer(500, sku="2"), cfg, today, NOW).kind == "erro"   # erro de R$ 500 (era 4.000): vem
+    # Zoom não vira promo
+    db.record(offer(400, sku="9", store="zoom"), y, yt)
+    assert detect(db, offer(300, sku="9", store="zoom"), cfg, today, NOW) is None

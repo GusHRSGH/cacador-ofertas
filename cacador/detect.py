@@ -46,7 +46,7 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None,
     """`market`: MarketIndex (preços da Zoom) pra comparar por título; opcional.
     `prices`: PriceIndex (todas as lojas) pra vetar o que alguém vende por preço parecido; opcional."""
     th = float(cfg.get("desconto_minimo", 0.5))
-    if o.price < float(cfg.get("preco_minimo", 0)):
+    if o.price < float(cfg.get("preco_minimo", 0)) or o.price > float(cfg.get("preco_maximo") or 1e12):
         return None
     if _excluded(o.title, cfg.get("excluir_palavras", []), cfg.get("excluir_se_comecar_com", [])):
         return None
@@ -133,10 +133,12 @@ def detect(db: DB, o: Offer, cfg: dict, today: date, now: datetime, market=None,
     #    real contra preço real, sem "de". Vale já com 1 dia de histórico (antes
     #    exigia 2 e o bot ficou 2 dias cego). Condições:
     #    - 15%+ (config promo_desconto) abaixo da mediana E menor preço já visto nessa loja;
-    #    - produto de R$ 80 pra cima (jack de R$ 13 não é oferta);
+    #    - produto de R$ 30 pra cima (jack de R$ 13 não é oferta);
     #    - nenhuma outra loja vendendo mais barato (aí não é oferta boa).
-    if (not candidates and len(hist) >= int(cfg.get("promo_min_dias", 1))
-            and o.price >= float(cfg.get("promo_preco_minimo", 80))):
+    #    - até `promo_preco_maximo` (promo de R$ 6.000 não é o que você quer ver toda hora);
+    #    - Zoom fora: o "preço" lá é o menor do mercado e oscila sozinho.
+    if (not candidates and len(hist) >= int(cfg.get("promo_min_dias", 1)) and o.store != "zoom"
+            and float(cfg.get("promo_preco_minimo", 30)) <= o.price <= float(cfg.get("promo_preco_maximo", 1e12))):
         ref = median(hist)
         drop = 1 - o.price / ref
         cheaper_elsewhere = other is not None and other[2] < o.price * 0.97

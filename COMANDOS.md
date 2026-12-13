@@ -38,6 +38,7 @@ Com o **ouvinte** ligado no seu PC a resposta chega na hora: veja [OUVINTE.md](O
 | `/ignorar soundbar` | nunca mais alerta nada com essa palavra (`/ignorar` sozinho lista) |
 | `/liberar soundbar` | desfaz o `/ignorar` |
 | `/minimo 300` | só alerta produto de R$ 300 pra cima (`/minimo 0` desliga) |
+| `/maximo 500` | só alerta produto até R$ 500 (`/maximo 0` desliga). Desejos e seguidos não são afetados |
 
 ## Silêncio
 | Comando | O que faz |
@@ -50,5 +51,5 @@ Se passar 3h sem nenhuma mensagem, o bot manda um "🟢 tô vivo" **sem som** co
 
 Qualquer outro comando (`/start`, `/ajuda`) mostra a ajuda.
 
-Backup: desejos, seguidos, `/ignorar` e `/minimo` ficam salvos em
+Backup: desejos, seguidos, `/ignorar`, `/minimo` e `/maximo` ficam salvos em
 `estado/usuario.json` (público, como o resto do repo).

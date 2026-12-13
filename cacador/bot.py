@@ -36,6 +36,7 @@ AJUDA = """🤖 <b>Comandos do Caçador</b>
 /ignorar soundbar  → nunca mais me avisa de soundbar (/ignorar sozinho lista)
 /liberar soundbar  → desfaz o /ignorar
 /minimo 300  → só alerta produto acima de R$ 300 (/minimo 0 desliga)
+/maximo 500  → só alerta produto até R$ 500 (/maximo 0 desliga)
 
 ⏳ Eu leio os comandos no começo de cada rodada, então a resposta pode demorar um pouco."""
 
@@ -69,6 +70,7 @@ MENU = [
     ("ignorar", "nunca mais alerta essa palavra: /ignorar soundbar"),
     ("liberar", "desfaz o /ignorar"),
     ("minimo", "só alerta acima de um valor: /minimo 300"),
+    ("maximo", "só alerta até um valor: /maximo 500"),
     ("pausar", "silêncio por um tempo: /pausar 3h"),
     ("voltar", "acaba a pausa"),
     ("status", "tô vivo? última rodada, produtos lidos, lojas"),
@@ -181,6 +183,11 @@ def user_min(db: DB) -> float | None:
     return float(v) if v else None
 
 
+def user_max(db: DB) -> float | None:
+    v = db.get_meta("user_maximo")
+    return float(v) if v else None
+
+
 def apply_prefs(db: DB, acfg: dict) -> dict:
     """Junta o que você mandou pelo Telegram por cima do config.yaml."""
     out = dict(acfg)
@@ -188,6 +195,9 @@ def apply_prefs(db: DB, acfg: dict) -> dict:
     m = user_min(db)
     if m is not None:
         out["preco_minimo"] = m
+    mx = user_max(db)
+    if mx is not None:
+        out["preco_maximo"] = mx
     return out
 
 
@@ -254,6 +264,7 @@ def export_state(db: DB) -> dict:
         "seguindo": [{"id": i, "url": u, "loja": s} for i, u, s, _, _ in follows(db)],
         "ignorar": user_ignore(db),
         "minimo": user_min(db),
+        "maximo": user_max(db),
         "pausa_ate": db.get_meta("pausa_ate") or None,
     }
 
@@ -302,6 +313,7 @@ def sync_state(db: DB, path: Path, now: datetime) -> bool:
         changed = True
     for k, v in (("user_ignorar", json.dumps(st.get("ignorar") or [], ensure_ascii=False)),
                  ("user_minimo", "" if st.get("minimo") is None else str(st["minimo"])),
+                 ("user_maximo", "" if st.get("maximo") is None else str(st["maximo"])),
                  ("pausa_ate", st.get("pausa_ate") or "")):
         if (db.get_meta(k) or "") != v and not (k == "user_ignorar" and v == "[]" and not db.get_meta(k)):
             db.set_meta(k, v)
@@ -457,6 +469,9 @@ def handle(db: DB, text: str, now: datetime, ctx: dict | None = None) -> str | N
             out.append("\n🙈 Ignorando: " + ", ".join(e(w) for w in ign))
         if mn:
             out.append(f"💸 Mínimo: {brl(mn)}")
+        mx = user_max(db)
+        if mx:
+            out.append(f"💰 Máximo: {brl(mx)}")
         until = paused_until(db)
         if until and now < until:
             out.append(f"\n😴 Pausado até {until:%d/%m %H:%M}")
@@ -513,6 +528,14 @@ def handle(db: DB, text: str, now: datetime, ctx: dict | None = None) -> str | N
             return "Manda assim: /minimo 300  (ou /minimo 0 pra desligar)"
         db.set_meta("user_minimo", "" if v == 0 else str(v))
         return "💸 Mínimo desligado, alerto qualquer preço." if v == 0 else f"💸 Só alerto produto de {brl(v)} pra cima."
+    if cmd == "/maximo":
+        from .extract import parse_brl
+        v = parse_brl(arg) if arg.strip() not in ("0", "0,00") else 0.0
+        if v is None:
+            return "Manda assim: /maximo 500  (ou /maximo 0 pra desligar)"
+        db.set_meta("user_maximo", "" if v == 0 else str(v))
+        return ("💰 Máximo desligado, alerto qualquer preço." if v == 0
+                else f"💰 Só alerto produto até {brl(v)} (seus /desejo e /seguir continuam valendo).")
     return AJUDA
 
 
