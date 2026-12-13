@@ -7,6 +7,7 @@ telegram:
   painel_url: https://gushrsgh.github.io/cacador-ofertas/
   # se ficar esse tanto de horas sem mandar nada, manda um "tô vivo" SEM SOM (0 desliga)
   boletim_horas: 3
+  cards: true                  # alerta vira imagem estilo post (foto, preço gigante, "R$ X a menos"); false = só a foto da loja
 
 # PLANTÃO: cada rodada do GitHub caça, fica escutando o Telegram (resposta em
 # ~1s) e dispara a próxima. Deixa o robô 100% independente (sem PC, sem cron).
@@ -36,8 +37,8 @@ alerta:
   desconto_minimo: 0.50          # avisa quando o preço fica 50%+ abaixo do preço normal do produto
   promo_desconto: 0.15           # 💡 queda real: menor preço já visto na loja E 15%+ abaixo da mediana (sem som)
   promo_min_dias: 1              # já vale com 1 dia de histórico (a loja cobrava X ontem, hoje cobra 25% menos)
-  promo_preco_minimo: 30         # abaixo disso não vale a notificação
-  promo_preco_maximo: 1500       # promo acima disso não vem (erro de preço vem em qualquer valor; /maximo muda tudo)
+  promo_preco_minimo: 0          # sem piso
+  promo_preco_maximo: 1000       # promo acima disso não vem (erro de preço vem em qualquer valor; /maximo muda tudo)
   desconto_sem_historico: 0.75   # produto novo (sem histórico): só confia no "de" da loja se o desconto for 75%+
   # Sinal "só o de" (produto sem histórico): o mais mentiroso. Só vale se o
   # produto custar isso ou mais, e se o desconto passar o hábito da loja
@@ -55,6 +56,10 @@ alerta:
   preco_minimo: 0                # "manda tudo". Se vier lixo demais, suba pra 50 ou 100
   realertar_apos_horas: 24       # não repete o mesmo alerta antes disso (a não ser que o preço caia mais)
   max_alertas_por_execucao: 25
+  # Variedade: promo do mesmo TIPO (memória, ssd, monitor...) no máximo 2 por
+  # rodada e 4 por dia; anúncios quase iguais do mesmo produto viram 1.
+  # Erro de preço, desejo, seguido e prioridade nunca são cortados.
+  variedade: {por_rodada: 2, por_dia: 4}
   # Palavra inteira, sem acento/maiúscula. Valem pra alerta de erro de preço
   # (a lista de desejos /desejo não é afetada).
   excluir_palavras:              # títulos com essas palavras EM QUALQUER LUGAR são ignorados
@@ -162,6 +167,8 @@ lojas:
       - https://www.fujioka.com.br/api/io/_v/api/intelligent-search/product_search/category-1/informatica?sort=orders:desc
       - https://www.fujioka.com.br/api/io/_v/api/intelligent-search/product_search/category-1/tv-e-video?sort=orders:desc
       - https://www.fujioka.com.br/api/io/_v/api/intelligent-search/product_search/category-1/telefonia?sort=orders:desc
+      # além de eletrônicos (13/12)
+      - https://www.fujioka.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletrodomesticos?sort=orders:desc
   samsclub:
     # VTEX. Preço de SÓCIO: precisa ser membro do Sam's Club pra comprar
     ativo: true
@@ -179,6 +186,9 @@ lojas:
       - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/eletronicos?sort=orders:desc
       - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/celulares-e-smartphones?sort=orders:desc
       - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/informatica?sort=orders:desc
+      # além de eletrônicos (13/12)
+      - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/eletroportateis?sort=orders:desc
+      - https://www.lojasmm.com/api/io/_v/api/intelligent-search/product_search/category-1/eletrodomesticos?sort=orders:desc
   americanas:
     # VTEX (API de vitrine). Submarino e Shoptime hoje redirecionam pra cá
     ativo: true
@@ -188,6 +198,14 @@ lojas:
       - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/consoles-e-games?sort=orders:desc
       - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/audio-e-video?sort=orders:desc
       - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/tablets?sort=orders:desc
+      # além de eletrônicos (13/12): casa, ferramenta, esporte, brinquedo
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletroportateis?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletrodomesticos?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/climatizacao?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/construcao-e-ferramentas?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/esporte-e-lazer?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/utilidades-domesticas?sort=orders:desc
+      - https://www.americanas.com.br/api/io/_v/api/intelligent-search/product_search/category-1/brinquedos?sort=orders:desc
   carrefour:
     # VTEX (API de vitrine). Muito marketplace: veja o vendedor no alerta
     ativo: true
@@ -197,6 +215,14 @@ lojas:
       - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/consoles-e-games?sort=orders:desc
       - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/tvs-e-video?sort=orders:desc
       - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/audio?sort=orders:desc
+      # além de eletrônicos (13/12): casa, ferramenta, esporte, brinquedo
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletroportateis?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletrodomesticos?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/ar-condicionado-e-ventilacao?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/casa-construcao-e-ferramentas?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/esporte-e-lazer?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/utilidades-domesticas?sort=orders:desc
+      - https://www.carrefour.com.br/api/io/_v/api/intelligent-search/product_search/category-1/brinquedos?sort=orders:desc
   fastshop:
     # VTEX (API de vitrine)
     ativo: true
@@ -205,6 +231,12 @@ lojas:
       - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/celular-tablet-e-smartwatch?sort=orders:desc
       - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/informatica-e-games?sort=orders:desc
       - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/audio?sort=orders:desc
+      # além de eletrônicos (13/12): TV, casa, climatização
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/video?sort=orders:desc
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletroportatil?sort=orders:desc
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/eletrodomesticos?sort=orders:desc
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/ar-e-ventilacao?sort=orders:desc
+      - https://site.fastshop.com.br/api/io/_v/api/intelligent-search/product_search/category-1/casa-inteligente?sort=orders:desc
   colombo:
     # Busca com JSON-LD (preço Pix/boleto)
     ativo: true
@@ -216,6 +248,10 @@ lojas:
       - https://www.colombo.com.br/busca?q=fone+de+ouvido
       - https://www.colombo.com.br/busca?q=monitor
       - https://www.colombo.com.br/busca?q=tablet
+      - https://www.colombo.com.br/busca?q=air+fryer
+      - https://www.colombo.com.br/busca?q=aspirador
+      - https://www.colombo.com.br/busca?q=cafeteira
+      - https://www.colombo.com.br/busca?q=ventilador
   zoom:
     # Comparador: preço é o MENOR entre várias lojas (inclusive Amazon/Magalu)
     ativo: true

@@ -22,10 +22,11 @@ from .detect import detect, habito_de
 from .extract import offers_from_json_ld
 from .http import Blocked, Http, looks_blocked
 from .recheck import recheck
+from .variedade import diversify
 from . import bot
 from .match import MarketIndex, PriceIndex, SiblingIndex
 from .models import Offer
-from .notify import format_alert, format_digest, format_promo_digest, format_wish_digest, is_loud, normalize, send, send_alert
+from .notify import format_alert, format_digest, format_promo_digest, format_wish_digest, send_promo_digest, is_loud, normalize, send, send_alert
 from .stores import REGISTRY, Store, build_stores
 
 TZ = ZoneInfo("America/Sao_Paulo")
@@ -198,6 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         if n:
             print(f"[bot] {n} comando(s) respondido(s)")
     acfg = bot.apply_prefs(db, acfg)   # /ignorar e /minimo por cima do config
+    cards = bool((cfg.get("telegram") or {}).get("cards", True))   # alertas como imagem estilo post
     paused = bot.is_paused(db, now)
     prio_words = [normalize(w) for w in (cfg.get("prioridade") or [])]
     pages = args.pages or int(ccfg.get("paginas_por_url", 2))
@@ -290,6 +292,11 @@ def main(argv: list[str] | None = None) -> int:
                                   margem=float(rcfg.get("margem", 0.25)))
         if dropped:
             print(f"[reconferir] {len(dropped)} alerta(s) descartado(s): a página já não confirma")
+    # variedade: nada de 8 memórias RAM seguidas (só corta promo/"de"; erro e desejo passam)
+    vcfg = acfg.get("variedade", {}) or {}
+    alerts, cortados = diversify(alerts, db, now, int(vcfg.get("por_rodada", 2)), int(vcfg.get("por_dia", 4)))
+    if cortados:
+        print(f"[variedade] {len(cortados)} promo(s) repetida(s) cortada(s)")
     limit = int(acfg.get("max_alertas_por_execucao", 25))
     # "baixa" sem prioridade vira UMA mensagem resumida (sem foto, sem som)
     digest = [a for a in alerts if a.confidence == "baixa" and not is_loud(a)]
@@ -324,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
         for a in single[:limit]:
             if args.dry_run:
                 print("\n" + format_alert(a))
-            elif send_alert(a):
+            elif send_alert(a, cards):
                 sent += 1
                 db.mark_alert(a.offer.key, a.offer.price, now)
                 db.log_alert(a, now)
@@ -333,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         if promos:
             if args.dry_run:
                 print("\n" + format_promo_digest(promos))
-            elif send(format_promo_digest(promos), silent=True):
+            elif send_promo_digest(promos, cards):
                 sent += 1
                 for a in sorted(promos, key=lambda a: -a.drop)[:15]:  # o resto pode voltar na próxima
                     db.mark_alert(a.offer.key, a.offer.price, now)

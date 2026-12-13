@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import os
+import json
 import re
 import unicodedata
 
@@ -172,17 +173,19 @@ def send(text: str, silent: bool = False) -> bool:
                                 "disable_notification": silent}) is not None
 
 
-def send_png(png: bytes, caption: str, silent: bool = True) -> bool:
-    """Manda uma imagem gerada aqui (o gráfico do /preco). Upload multipart."""
+def send_png(png: bytes, caption: str, silent: bool = True, kb: dict | None = None) -> bool:
+    """Manda uma imagem gerada aqui (gráfico do /preco, cards de oferta). Upload multipart."""
     token, chat = _creds()
     if not token or not chat:
-        print(f"---- (Telegram não configurado: gráfico de {len(png)} bytes não enviado) ----")
+        print(f"---- (Telegram não configurado: imagem de {len(png)} bytes não enviada) ----")
         return False
+    data = {"chat_id": chat, "caption": caption[:1024], "parse_mode": "HTML",
+            "disable_notification": str(silent).lower()}
+    if kb:
+        data["reply_markup"] = json.dumps(kb)
     try:
         r = httpx.post(f"https://api.telegram.org/bot{token}/sendPhoto",
-                       data={"chat_id": chat, "caption": caption[:1024], "parse_mode": "HTML",
-                             "disable_notification": str(silent).lower()},
-                       files={"photo": ("grafico.png", png, "image/png")}, timeout=40)
+                       data=data, files={"photo": ("oferta.png", png, "image/png")}, timeout=40)
     except httpx.HTTPError as ex:
         print(f"[telegram] sendPhoto (upload) falhou: {ex!r}")
         return False
@@ -191,9 +194,21 @@ def send_png(png: bytes, caption: str, silent: bool = True) -> bool:
     return r.status_code == 200
 
 
-def send_alert(a: Alert) -> bool:
-    """Alerta com FOTO grande + botão "Abrir oferta". Se a foto falhar, vai sem.
-    Os fracos (baixa/promo) chegam sem som, os fortes tocam."""
+def send_promo_digest(alerts: list[Alert], cards: bool = True) -> bool:
+    """Resumo das quedas: card "Os N achados saem por R$ X" + a lista com os links."""
+    if cards and len(alerts) >= 2:
+        try:
+            from .card import summary_card
+            send_png(summary_card(alerts), "💡 <b>Achados dessa rodada</b> (lista com os links logo abaixo)")
+        except Exception as ex:  # noqa: BLE001 - o card é enfeite, a lista é o que importa
+            print(f"[card] resumo falhou: {ex!r}")
+    return send(format_promo_digest(alerts), silent=True)
+
+
+def send_alert(a: Alert, cards: bool = True) -> bool:
+    """Alerta com o CARD (imagem no estilo post: foto, preço gigante, "R$ X a menos")
+    + texto completo na legenda + botão "Abrir oferta". Se o card falhar, vai a foto
+    da loja; se a foto falhar, vai só o texto. Fracos (baixa/promo) sem som."""
     text = format_alert(a)
     token, chat = _creds()
     if not token or not chat:
@@ -202,6 +217,15 @@ def send_alert(a: Alert) -> bool:
         return False
     silent = not is_loud(a)
     kb = {"inline_keyboard": [[{"text": "🛒 Abrir oferta", "url": a.offer.url}]]}
+    if cards and len(text) <= 1024:
+        try:
+            from .card import fetch_image, offer_card
+            png = offer_card(a, loja(a.offer.store), fetch_image(a.offer.image))
+        except Exception as ex:  # noqa: BLE001 - card é enfeite, alerta não pode morrer por ele
+            print(f"[card] falhou: {ex!r}")
+            png = None
+        if png and send_png(png, text, silent=silent, kb=kb):
+            return True
     if a.offer.image and len(text) <= 1024:   # legenda de foto tem limite de 1024
         if _api("sendPhoto", {"chat_id": chat, "photo": a.offer.image, "caption": text,
                               "parse_mode": "HTML", "reply_markup": kb, "disable_notification": silent}):

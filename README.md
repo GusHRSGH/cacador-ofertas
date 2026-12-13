@@ -43,9 +43,20 @@ caros: o bot pega 181 quando o produto já tem histórico (o normal), e 44 quand
 **💡 Quedas reais (promo, sem som).** A própria loja cobrava mais e baixou
 15%+, é o menor preço já visto lá e nenhuma outra loja vende mais barato. Preço
 real contra preço real, sem "de". Vale já com 1 dia de histórico (antes exigia
-2 e o bot ficou cego nos primeiros dias). De R$ 30 a R$ 1.500 (`promo_preco_minimo`/`promo_preco_maximo`; Zoom fica de fora). Com 3+ na rodada vira
+2 e o bot ficou cego nos primeiros dias). Até R$ 1.000 (`promo_preco_maximo`; Zoom fica de fora). Com 3+ na rodada vira
 uma mensagem só. Medido num dia real: ~67 quedas (Harman Kardon Onyx 9 de
 R$ 2.399 por R$ 949, Razer Huntsman V3 Pro pela metade...).
+
+**Variedade.** Promo do mesmo tipo (memória, SSD, monitor...) vem no máximo
+2 por rodada e 4 por dia; anúncios quase iguais do mesmo produto viram 1 (o
+mais barato). Erro de preço, desejo, seguido e prioridade nunca são cortados.
+Config em `alerta.variedade`.
+
+**Cards.** Cada alerta chega como imagem no estilo post (foto num card branco,
+preço gigante em verde, selo "R$ X a menos", "em vez de R$ Y" riscado) e o
+resumo das quedas vira "Os N achados saem por R$ X". A comparação é sempre do
+MESMO produto, antes x agora. Fonte Inter Display (OFL, em `cacador/fontes/`).
+`telegram.cards: false` volta pra foto da loja.
 
 **Irmãs na mesma loja.** "iPhone 17 256GB Azul" a R$ 2.999 e o Preto a
 R$ 6.999 na mesma loja é erro de cadastro clássico, e dá pra ver no 1º dia
