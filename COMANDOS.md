@@ -39,6 +39,7 @@ Com o **ouvinte** ligado no seu PC a resposta chega na hora: veja [OUVINTE.md](O
 | `/liberar soundbar` | desfaz o `/ignorar` |
 | `/minimo 300` | só alerta produto de R$ 300 pra cima (`/minimo 0` desliga) |
 | `/maximo 500` | só alerta produto até R$ 500 (`/maximo 0` desliga). Desejos e seguidos não são afetados |
+| `/usado ps5 2500` | vigia **usado** no Facebook Marketplace e na OLX de Maringá até R$ 2.500 (`/usado` lista, `/usado apagar 2` apaga). Precisa do `usados.bat` rodando no PC, veja USADOS.md |
 
 ## Silêncio
 | Comando | O que faz |

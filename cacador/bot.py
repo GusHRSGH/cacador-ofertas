@@ -37,6 +37,8 @@ AJUDA = """🤖 <b>Comandos do Caçador</b>
 /liberar soundbar  → desfaz o /ignorar
 /minimo 300  → só alerta produto acima de R$ 300 (/minimo 0 desliga)
 /maximo 500  → só alerta produto até R$ 500 (/maximo 0 desliga)
+/usado ps5 2500  → vigia USADO no Facebook/OLX de Maringá até R$ 2.500 (roda no seu PC)
+/usado  → lista · /usado apagar 2  → apaga o nº 2
 
 ⏳ Eu leio os comandos no começo de cada rodada, então a resposta pode demorar um pouco."""
 
@@ -71,6 +73,7 @@ MENU = [
     ("liberar", "desfaz o /ignorar"),
     ("minimo", "só alerta acima de um valor: /minimo 300"),
     ("maximo", "só alerta até um valor: /maximo 500"),
+    ("usado", "vigia usado em Maringá (Facebook/OLX): /usado ps5 2500"),
     ("pausar", "silêncio por um tempo: /pausar 3h"),
     ("voltar", "acaba a pausa"),
     ("status", "tô vivo? última rodada, produtos lidos, lojas"),
@@ -183,6 +186,11 @@ def user_min(db: DB) -> float | None:
     return float(v) if v else None
 
 
+def usados(db: DB) -> list[dict]:
+    """Buscas de usado (Facebook Marketplace / OLX), quem executa é o usados.py no PC."""
+    return json.loads(db.get_meta("usados") or "[]")
+
+
 def user_max(db: DB) -> float | None:
     v = db.get_meta("user_maximo")
     return float(v) if v else None
@@ -265,6 +273,7 @@ def export_state(db: DB) -> dict:
         "ignorar": user_ignore(db),
         "minimo": user_min(db),
         "maximo": user_max(db),
+        "usados": usados(db),
         "pausa_ate": db.get_meta("pausa_ate") or None,
     }
 
@@ -314,6 +323,7 @@ def sync_state(db: DB, path: Path, now: datetime) -> bool:
     for k, v in (("user_ignorar", json.dumps(st.get("ignorar") or [], ensure_ascii=False)),
                  ("user_minimo", "" if st.get("minimo") is None else str(st["minimo"])),
                  ("user_maximo", "" if st.get("maximo") is None else str(st["maximo"])),
+                 ("usados", json.dumps(st.get("usados") or [], ensure_ascii=False)),
                  ("pausa_ate", st.get("pausa_ate") or "")):
         if (db.get_meta(k) or "") != v and not (k == "user_ignorar" and v == "[]" and not db.get_meta(k)):
             db.set_meta(k, v)
@@ -454,6 +464,31 @@ def handle(db: DB, text: str, now: datetime, ctx: dict | None = None) -> str | N
             return "Não entendi o preço 😅 Ex.: /desejo ps5 slim 2500"
         wid = add_wish(db, m.group(1), price, now)
         return f"Anotado ✅ desejo #{wid}: \"{e(normalize(m.group(1)))}\" até {brl(price)}. Te aviso quando aparecer."
+    if cmd == "/usado":
+        us = usados(db)
+        m_del = re.match(r"^(?:apagar|remover|parar)\s+#?(\d+)$", arg.strip(), re.I)
+        if m_del:
+            n = int(m_del.group(1))
+            if not any(u["id"] == n for u in us):
+                return f"Não achei o usado #{n}. Manda /usado pra ver a lista."
+            db.set_meta("usados", json.dumps([u for u in us if u["id"] != n], ensure_ascii=False))
+            return f"🗑️ Parei de vigiar o usado #{n}."
+        if not arg.strip():
+            if not us:
+                return ("🔁 Nenhum usado sendo vigiado. Ex.: /usado ps5 2500\n"
+                        "<i>Quem procura é o usados.py no SEU PC, logado na sua conta (Maringá e região).</i>")
+            return "🔁 <b>Usados que eu vigio (Facebook/OLX)</b>\n" + "\n".join(
+                f"#{u['id']} \"{e(u['termos'])}\" até {brl(u['ate'])}" for u in us)
+        m = re.match(r"^(.*?\S)\s+(?:r\$\s*)?([\d.,]+)$", arg, re.I)
+        from .extract import parse_brl
+        price = parse_brl(m.group(2)) if m else None
+        if not m or not price:
+            return "Manda assim: /usado ps5 2500  (o que procura e o preço máximo)"
+        uid = max([u["id"] for u in us] + [0]) + 1
+        us.append({"id": uid, "termos": normalize(m.group(1)), "ate": price})
+        db.set_meta("usados", json.dumps(us, ensure_ascii=False))
+        return (f"Anotado ✅ usado #{uid}: \"{e(normalize(m.group(1)))}\" até {brl(price)}.\n"
+                "<i>Procuro no Facebook e na OLX de Maringá quando o usados.py estiver rodando no seu PC.</i>")
     if cmd == "/status":
         return status_text(db, now)
     if cmd == "/lista":
@@ -472,6 +507,10 @@ def handle(db: DB, text: str, now: datetime, ctx: dict | None = None) -> str | N
         mx = user_max(db)
         if mx:
             out.append(f"💰 Máximo: {brl(mx)}")
+        us = usados(db)
+        if us:
+            out.append("\n🔁 <b>Usados (Facebook/OLX)</b>")
+            out += [f"#{u['id']} \"{e(u['termos'])}\" até {brl(u['ate'])}" for u in us]
         until = paused_until(db)
         if until and now < until:
             out.append(f"\n😴 Pausado até {until:%d/%m %H:%M}")

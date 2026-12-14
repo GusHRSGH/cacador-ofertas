@@ -322,3 +322,14 @@ lojas:
       - https://www.samsung.com/br/watches/all-watches/
   # Lenovo e Pato Loco: montam a listagem 100% por JavaScript, sem dado no HTML.
   # Ficaram de fora (ver README).
+
+# Usados (Facebook Marketplace + OLX) em Maringá/Sarandi. Roda no SEU PC, com o
+# seu navegador logado: veja USADOS.md. O que vigiar vem do Telegram (/usado ps5 2500).
+usados:
+  ativo: true
+  intervalo_minutos: 30
+  pausa_entre_buscas: [20, 45]
+  facebook: true     # cidade = a que você escolher no Marketplace (Maringá, raio 10 km)
+  olx: true
+  olx_url: "https://www.olx.com.br/estado-pr/regiao-de-maringa?q={q}&sf=1"
+  piso_fracao: 0.15  # abaixo de 15% do teto é preço-isca
