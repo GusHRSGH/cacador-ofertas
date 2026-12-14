@@ -10,5 +10,6 @@
   "maximo": null,
   "minimo": null,
   "pausa_ate": null,
-  "seguindo": []
+  "seguindo": [],
+  "usados": []
 }
