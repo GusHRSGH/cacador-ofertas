@@ -1,13 +1,7 @@
 {
-  "desejos": [
-    {
-      "ate": 2500.0,
-      "id": 3,
-      "termos": "console video game ps5"
-    }
-  ],
+  "desejos": [],
   "ignorar": [],
-  "maximo": null,
+  "maximo": 300.0,
   "minimo": null,
   "pausa_ate": null,
   "seguindo": [],
